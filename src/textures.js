@@ -1,0 +1,379 @@
+import * as THREE from 'three';
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function toTex(canvas, repeatX = 1, repeatY = 1) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function loadTileTexture(url, repeatX, repeatY, fallbackCanvas) {
+  const tex = toTex(fallbackCanvas, repeatX, repeatY);
+  const img = new Image();
+  img.onload = () => {
+    const ctx = fallbackCanvas.getContext('2d');
+    fallbackCanvas.width = 256;
+    fallbackCanvas.height = 256;
+    ctx.drawImage(img, 0, 0, 256, 256);
+    tex.needsUpdate = true;
+  };
+  img.src = url;
+  return tex;
+}
+
+export function createTextures() {
+  // 1. Scuffed '90s checker linoleum floor
+  const floorC = makeCanvas(128, 128);
+  const fCtx = floorC.getContext('2d');
+  for (let y = 0; y < 2; y++) {
+    for (let x = 0; x < 2; x++) {
+      fCtx.fillStyle = (x + y) % 2 === 0 ? '#7c7666' : '#4a473f';
+      fCtx.fillRect(x * 64, y * 64, 64, 64);
+    }
+  }
+  for (let i = 0; i < 240; i++) {
+    fCtx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.06)';
+    fCtx.fillRect(Math.random() * 128, Math.random() * 128, 3, 2);
+  }
+
+  // 2. Stained stucco / drywall
+  const wallC = makeCanvas(128, 128);
+  const wCtx = wallC.getContext('2d');
+  wCtx.fillStyle = '#9b917c';
+  wCtx.fillRect(0, 0, 128, 128);
+  wCtx.fillStyle = '#6d6250';
+  wCtx.fillRect(0, 108, 128, 20);
+  for (let i = 0; i < 320; i++) {
+    wCtx.fillStyle = 'rgba(40,32,20,0.12)';
+    wCtx.fillRect(Math.random() * 128, Math.random() * 128, 4, 4);
+  }
+
+  // 3. Acoustic ceiling tiles with water stains & T-bar grid
+  const ceilC = makeCanvas(128, 128);
+  const cCtx = ceilC.getContext('2d');
+  cCtx.fillStyle = '#7e7b70';
+  cCtx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 4; i++) {
+    cCtx.fillStyle = 'rgba(72, 58, 36, 0.24)';
+    cCtx.beginPath();
+    cCtx.arc(20 + Math.random() * 88, 20 + Math.random() * 88, 10 + Math.random() * 18, 0, Math.PI * 2);
+    cCtx.fill();
+  }
+  cCtx.strokeStyle = '#383733';
+  cCtx.lineWidth = 4;
+  cCtx.strokeRect(2, 2, 124, 124);
+  cCtx.lineWidth = 2;
+  cCtx.beginPath();
+  cCtx.moveTo(64, 0); cCtx.lineTo(64, 128);
+  cCtx.moveTo(0, 64); cCtx.lineTo(128, 64);
+  cCtx.stroke();
+  for (let i = 0; i < 280; i++) {
+    cCtx.fillStyle = 'rgba(20,20,15,0.22)';
+    cCtx.fillRect(Math.random() * 124 + 2, Math.random() * 124 + 2, 2, 2);
+  }
+
+  // 4. Ceiling vent grate
+  const ventC = makeCanvas(64, 64);
+  const vCtx = ventC.getContext('2d');
+  vCtx.fillStyle = '#3c4043';
+  vCtx.fillRect(0, 0, 64, 64);
+  vCtx.fillStyle = '#121416';
+  for (let y = 8; y < 58; y += 7) {
+    vCtx.fillRect(6, y, 52, 4);
+  }
+
+  // 5. Retail shelf front ('90s snacks & cans)
+  const shelfC = makeCanvas(128, 128);
+  const sCtx = shelfC.getContext('2d');
+  sCtx.fillStyle = '#2d2924';
+  sCtx.fillRect(0, 0, 128, 128);
+  const colors = ['#c43a31', '#2c6eb5', '#d99b26', '#3d8f4f', '#9c3e82', '#d6d0c4'];
+  for (let row = 0; row < 4; row++) {
+    const ry = row * 32 + 4;
+    sCtx.fillStyle = '#6c6860';
+    sCtx.fillRect(0, row * 32 + 28, 128, 4);
+    for (let x = 4; x < 120; x += 15) {
+      sCtx.fillStyle = colors[(row * 7 + x) % colors.length];
+      sCtx.fillRect(x, ry + 4, 11, 20);
+      sCtx.fillStyle = 'rgba(255,255,255,0.35)';
+      sCtx.fillRect(x + 2, ry + 7, 7, 4);
+    }
+  }
+
+  // 6. Bathroom tile
+  const bathC = makeCanvas(128, 128);
+  const bCtx = bathC.getContext('2d');
+  bCtx.fillStyle = '#7e918c';
+  bCtx.fillRect(0, 0, 128, 128);
+  bCtx.strokeStyle = '#4f5d59';
+  bCtx.lineWidth = 2;
+  for (let i = 0; i <= 128; i += 32) {
+    bCtx.beginPath(); bCtx.moveTo(i, 0); bCtx.lineTo(i, 128); bCtx.stroke();
+    bCtx.beginPath(); bCtx.moveTo(0, i); bCtx.lineTo(128, i); bCtx.stroke();
+  }
+  for (let i = 0; i < 160; i++) {
+    bCtx.fillStyle = 'rgba(55,45,25,0.16)';
+    bCtx.fillRect(Math.random() * 128, Math.random() * 128, 5, 4);
+  }
+
+  // 7. Frosted Walk-in Freezer metal
+  const frzC = makeCanvas(128, 128);
+  const zCtx = frzC.getContext('2d');
+  zCtx.fillStyle = '#9cb1bd';
+  zCtx.fillRect(0, 0, 128, 128);
+  zCtx.strokeStyle = '#6c808c';
+  zCtx.strokeRect(2, 2, 124, 124);
+  for (let i = 0; i < 200; i++) {
+    zCtx.fillStyle = 'rgba(235,250,255,0.28)';
+    zCtx.fillRect(Math.random() * 128, Math.random() * 128, 4, 3);
+  }
+
+  // 8. Desert sand & scrub
+  const sandC = makeCanvas(128, 128);
+  const dCtx = sandC.getContext('2d');
+  dCtx.fillStyle = '#6d543a';
+  dCtx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 400; i++) {
+    dCtx.fillStyle = Math.random() > 0.5 ? '#543f2b' : '#85694b';
+    dCtx.fillRect(Math.random() * 128, Math.random() * 128, 3, 2);
+  }
+
+  // 9. Asphalt lot
+  const aspC = makeCanvas(128, 128);
+  const aCtx = aspC.getContext('2d');
+  aCtx.fillStyle = '#252629';
+  aCtx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 300; i++) {
+    aCtx.fillStyle = Math.random() > 0.5 ? '#1c1d1f' : '#35373b';
+    aCtx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
+
+  // 10. Storefront "MILE 51" sign
+  const signC = makeCanvas(256, 64);
+  const sgCtx = signC.getContext('2d');
+  sgCtx.fillStyle = '#1b140d';
+  sgCtx.fillRect(0, 0, 256, 64);
+  sgCtx.strokeStyle = '#e6a23c';
+  sgCtx.lineWidth = 4;
+  sgCtx.strokeRect(4, 4, 248, 56);
+  sgCtx.fillStyle = '#f2d399';
+  sgCtx.font = 'bold 26px monospace';
+  sgCtx.textAlign = 'center';
+  sgCtx.fillText('MILE 51', 128, 34);
+  sgCtx.fillStyle = '#d94444';
+  sgCtx.font = 'bold 12px monospace';
+  sgCtx.fillText('GAS • GROCERIES • OPEN 24H', 128, 52);
+
+  // 11. Blood / grime decal
+  const messC = makeCanvas(64, 64);
+  const mCtx = messC.getContext('2d');
+  mCtx.clearRect(0, 0, 64, 64);
+  mCtx.fillStyle = 'rgba(115, 14, 14, 0.85)';
+  mCtx.beginPath();
+  mCtx.arc(32, 32, 20, 0, Math.PI * 2);
+  mCtx.fill();
+  for (let i = 0; i < 12; i++) {
+    mCtx.beginPath();
+    mCtx.arc(10 + Math.random() * 44, 10 + Math.random() * 44, 3 + Math.random() * 6, 0, Math.PI * 2);
+    mCtx.fill();
+  }
+
+  // 12. Glowing Red Neon "OPEN" sign
+  const neonC = makeCanvas(128, 64);
+  const nCtx = neonC.getContext('2d');
+  nCtx.fillStyle = '#0e0708';
+  nCtx.fillRect(0, 0, 128, 64);
+  nCtx.strokeStyle = '#ff3636';
+  nCtx.lineWidth = 3;
+  nCtx.strokeRect(6, 6, 116, 52);
+  nCtx.fillStyle = '#ff4a4a';
+  nCtx.font = 'bold 34px monospace';
+  nCtx.textAlign = 'center';
+  nCtx.textBaseline = 'middle';
+  nCtx.fillText('OPEN', 64, 34);
+
+  // 13. Floor grime / oil scuff decal
+  const grimeC = makeCanvas(64, 64);
+  const gCtx = grimeC.getContext('2d');
+  gCtx.clearRect(0, 0, 64, 64);
+  for (let i = 0; i < 18; i++) {
+    gCtx.fillStyle = `rgba(28, 24, 18, ${(0.12 + Math.random() * 0.22).toFixed(2)})`;
+    gCtx.beginPath();
+    gCtx.arc(16 + Math.random() * 32, 16 + Math.random() * 32, 4 + Math.random() * 10, 0, Math.PI * 2);
+    gCtx.fill();
+  }
+
+  return {
+    floor: loadTileTexture('assets/textures/floor_linoleum.jpg', 5, 4, floorC),
+    wall: loadTileTexture('assets/textures/wall_cinderblock.jpg', 3, 1, wallC),
+    ceiling: toTex(ceilC, 6, 6),
+    vent: toTex(ventC, 1, 1),
+    shelf: loadTileTexture('assets/textures/shelf_products.jpg', 3, 1, shelfC),
+    bathroom: toTex(bathC, 2, 2),
+    freezer: toTex(frzC, 2, 1),
+    sand: toTex(sandC, 28, 28),
+    asphalt: toTex(aspC, 6, 4),
+    sign: toTex(signC, 1, 1),
+    mess: toTex(messC, 1, 1),
+    neonOpen: toTex(neonC, 1, 1),
+    floorGrime: toTex(grimeC, 1, 1),
+  };
+}
+
+export function loadSpriteTexture(url, opts = {}) {
+  const SIZE = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.generateMipmaps = false;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const img = new Image();
+  img.onload = () => {
+    const ctx = canvas.getContext('2d');
+    const pad = 2;
+    const avail = SIZE - pad * 2;
+    const scale = Math.min(avail / img.width, avail / img.height);
+    const dw = Math.max(1, Math.round(img.width * scale));
+    const dh = Math.max(1, Math.round(img.height * scale));
+    const dx = Math.floor((SIZE - dw) / 2);
+    const dy = Math.floor((SIZE - dh) / 2);
+
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.drawImage(img, dx, dy, dw, dh);
+
+    const imgData = ctx.getImageData(0, 0, SIZE, SIZE);
+    const d = imgData.data;
+    const sampleIdx = (Math.min(SIZE - 1, dy + 1) * SIZE + Math.min(SIZE - 1, dx + 1)) * 4;
+    const bgR = d[sampleIdx], bgG = d[sampleIdx + 1], bgB = d[sampleIdx + 2];
+    const isMagentaBg = bgR > 180 && bgB > 180 && bgG < 90;
+    const tol = isMagentaBg ? 92 : 58;
+    const visited = new Uint8Array(SIZE * SIZE);
+    const queue = [];
+
+    const isBg = (idx) => {
+      const i = idx * 4;
+      if (d[i + 3] === 0) return true;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const dist = Math.sqrt((r - bgR) ** 2 + (g - bgG) ** 2 + (b - bgB) ** 2);
+      if (dist < tol) return true;
+      if (!isMagentaBg && r > 215 && g > 215 && b > 215 && Math.max(r, g, b) - Math.min(r, g, b) < 28) {
+        return true;
+      }
+      return false;
+    };
+
+    const x0 = dx, x1 = dx + dw - 1;
+    const y0 = dy, y1 = dy + dh - 1;
+    for (let x = x0; x <= x1; x++) {
+      queue.push(y0 * SIZE + x, y1 * SIZE + x);
+    }
+    for (let y = y0; y <= y1; y++) {
+      queue.push(y * SIZE + x0, y * SIZE + x1);
+    }
+
+    let head = 0;
+    while (head < queue.length) {
+      const idx = queue[head++];
+      if (visited[idx]) continue;
+      visited[idx] = 1;
+      if (!isBg(idx)) continue;
+      d[idx * 4 + 3] = 0;
+
+      const x = idx % SIZE;
+      const y = (idx - x) / SIZE;
+      if (x > x0) queue.push(idx - 1);
+      if (x < x1) queue.push(idx + 1);
+      if (y > y0) queue.push(idx - SIZE);
+      if (y < y1) queue.push(idx + SIZE);
+    }
+
+    // Despill magenta fringe on remaining edge pixels if source had magenta key
+    if (isMagentaBg) {
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 0 && d[i] > d[i + 1] + 25 && d[i + 2] > d[i + 1] + 25) {
+          const avg = Math.min(d[i], d[i + 2], d[i + 1] + 12);
+          d[i] = avg;
+          d[i + 2] = avg;
+        }
+      }
+    } else {
+      // 2-pass light-edge erosion + border defringe to eliminate white halo
+      const hasTransNeighbor = (idx) => {
+        const x = idx % SIZE;
+        const y = (idx - x) / SIZE;
+        if (x > 0 && d[(idx - 1) * 4 + 3] === 0) return true;
+        if (x < SIZE - 1 && d[(idx + 1) * 4 + 3] === 0) return true;
+        if (y > 0 && d[(idx - SIZE) * 4 + 3] === 0) return true;
+        if (y < SIZE - 1 && d[(idx + SIZE) * 4 + 3] === 0) return true;
+        return false;
+      };
+      for (let pass = 0; pass < 2; pass++) {
+        const toClear = [];
+        for (let idx = 0; idx < SIZE * SIZE; idx++) {
+          const i = idx * 4;
+          if (d[i + 3] === 0 || !hasTransNeighbor(idx)) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const luma = (r + g + b) / 3;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if ((luma > 105 && sat < 50) || (pass === 0 && luma > 155)) {
+            toClear.push(idx);
+          }
+        }
+        for (const idx of toClear) d[idx * 4 + 3] = 0;
+      }
+      for (let idx = 0; idx < SIZE * SIZE; idx++) {
+        const i = idx * 4;
+        if (d[i + 3] > 0 && hasTransNeighbor(idx)) {
+          d[i] = Math.round(d[i] * 0.68);
+          d[i + 1] = Math.round(d[i + 1] * 0.68);
+          d[i + 2] = Math.round(d[i + 2] * 0.68);
+        }
+      }
+    }
+
+    if (opts.tint) {
+      const [tr, tg, tb] = opts.tint;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 0) {
+          d[i] = Math.min(255, Math.round(d[i] * tr));
+          d[i + 1] = Math.min(255, Math.round(d[i + 1] * tg));
+          d[i + 2] = Math.min(255, Math.round(d[i + 2] * tb));
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+
+    // Subtle uncanny pale-yellow eyes for disguised Mimic variant
+    if (opts.mimicEyes) {
+      const ex1 = Math.round(dx + dw * 0.468);
+      const ex2 = Math.round(dx + dw * 0.526);
+      const ey = Math.round(dy + dh * 0.128);
+      for (const ex of [ex1, ex2]) {
+        ctx.fillStyle = 'rgba(18, 14, 12, 0.85)';
+        ctx.fillRect(ex - 2, ey - 1, 5, 3);
+        ctx.fillStyle = '#d8ff4a';
+        ctx.fillRect(ex - 1, ey - 1, 3, 2);
+      }
+    }
+
+    tex.needsUpdate = true;
+  };
+  img.src = url;
+  return tex;
+}

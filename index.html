@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MILE 51 — Midnight / Mile Marker</title>
+  <link rel="stylesheet" href="styles.css?v=4" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="webgl-canvas"></canvas>
+    <div id="crt-overlay"></div>
+    <div id="damage-flash"></div>
+    <div id="glitch-overlay"></div>
+    <div id="sanity-fx"></div>
+    <div id="thermal-overlay" class="hidden"></div>
+
+    <!-- TITLE SCREEN -->
+    <div id="title-screen" class="screen active">
+      <div class="title-box">
+        <div class="title-badge">NEW MEXICO • 1994 • 3.2 MILES FROM AREA 51</div>
+        <h1>MILE 51</h1>
+        <p class="subtitle-tagline">NIGHT SHIFT CLEANUP &amp; CONVENIENCE</p>
+        <div class="title-actions">
+          <button id="btn-new-game" class="btn-primary">START SHIFT (INTRO + DAY 1)</button>
+          <button id="btn-continue" class="btn-secondary hidden">CONTINUE SAVED SHIFT</button>
+          <button id="btn-invert-y-title" class="btn-secondary">INVERT MOUSE Y: ON</button>
+          <div class="setting-row">
+            <span>BRIGHTNESS</span>
+            <input id="slider-brightness-title" type="range" min="0.6" max="2.4" step="0.05" value="1.25" />
+            <span id="val-brightness-title">125%</span>
+          </div>
+        </div>
+        <div class="day-select-row">
+          <span class="label">JUMP TO DAY (TEST):</span>
+          <button class="btn-day" data-day="1">1</button>
+          <button class="btn-day" data-day="2">2</button>
+          <button class="btn-day" data-day="3">3</button>
+          <button class="btn-day" data-day="4">4</button>
+          <button class="btn-day" data-day="5">5</button>
+          <button class="btn-day" data-day="6">6</button>
+          <button class="btn-day" data-day="7">7</button>
+          <button class="btn-day" data-day="8">8</button>
+          <button class="btn-day" data-day="9">9</button>
+          <button class="btn-day" data-day="10">10</button>
+          <button class="btn-day" data-day="11">11</button>
+          <button class="btn-day" data-day="12">12</button>
+          <button class="btn-day" data-day="13">13</button>
+          <button class="btn-day" data-day="14">14</button>
+          <button class="btn-day" data-day="15">15</button>
+          <button class="btn-day" data-day="16">16</button>
+          <button class="btn-day" data-day="17">17</button>
+          <button class="btn-day" data-day="18">18</button>
+          <button class="btn-day" data-day="19">19</button>
+          <button class="btn-day" data-day="20">20</button>
+          <button class="btn-day" data-day="21">21</button>
+          <button class="btn-day" data-day="22">22</button>
+          <button class="btn-day" data-day="23">23</button>
+          <button class="btn-day" data-day="24">24</button>
+          <button class="btn-day" data-day="25">25</button>
+        </div>
+        <div class="controls-legend">
+          <div><b>WASD</b> Move &nbsp;|&nbsp; <b>SHIFT</b> Sprint &nbsp;|&nbsp; <b>MOUSE</b> Look</div>
+          <div><b>F</b> Flashlight &nbsp;|&nbsp; <b>E</b> Interact &nbsp;|&nbsp; <b>1 / 2 / 3</b> Slots &nbsp;|&nbsp; <b>LMB</b> Fire / Use &nbsp;|&nbsp; <b>R</b> Reload</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INTRO CUTSCENE OVERLAY -->
+    <div id="intro-overlay" class="screen hidden">
+      <div class="letterbox top"></div>
+      <div class="letterbox bottom"></div>
+      <div id="intro-caption" class="intro-caption"></div>
+      <button id="btn-skip-intro" class="btn-skip">SKIP INTRO [SPACE]</button>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hidden">
+      <div id="vhs-bar">
+        <span id="vhs-status">● REC &nbsp;MILE 51</span>
+        <span id="vhs-time">10/24/94 11:00 PM</span>
+      </div>
+      <div id="squad-hud" class="hud-panel squad-hud hidden">
+        <div class="panel-title">STRIKE SQUAD</div>
+        <div id="squad-cmd-label" class="muted-note">MODE: FOLLOW</div>
+        <div class="muted-note">[Z] FOLLOW | [X] SUPPRESS | [B] HOLD</div>
+      </div>
+
+      <!-- Top Left: Day, Cash, Clock-In, Vitals -->
+      <div class="hud-panel top-left">
+        <div class="hud-header-row">
+          <span id="hud-day" class="hud-day">DAY 1</span>
+          <span id="hud-clock-badge" class="badge badge-warn">NOT CLOCKED IN</span>
+        </div>
+        <div id="hud-cash" class="hud-cash">$0</div>
+        <div class="vital-row">
+          <span class="vital-label">HP</span>
+          <div class="bar-track"><div id="bar-health" class="bar-fill health" style="width:100%"></div></div>
+          <span id="val-health" class="vital-val">100</span>
+        </div>
+        <div class="vital-row hidden" id="row-armor">
+          <span class="vital-label">ARMOR</span>
+          <div class="bar-track"><div id="bar-armor" class="bar-fill armor" style="width:100%"></div></div>
+          <span id="val-armor" class="vital-val">30</span>
+        </div>
+        <div class="vital-row hidden">
+          <span class="vital-label">SANITY</span>
+          <div class="bar-track"><div id="bar-sanity" class="bar-fill sanity" style="width:100%"></div></div>
+          <span id="val-sanity" class="vital-val">100</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">STAMINA</span>
+          <div class="bar-track thin"><div id="bar-stamina" class="bar-fill stamina" style="width:100%"></div></div>
+        </div>
+        <div class="slot-free-row">
+          <span id="status-flashlight" class="chip">FLASHLIGHT: OFF [F]</span>
+          <span class="chip">ID: 5446</span>
+          <span id="status-cleaner" class="chip">CLEANER: 1 CALL LEFT</span>
+          <span id="status-vehicle" class="chip hidden">FUEL: 100% [E] EXIT</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Chore Checklist -->
+      <div class="hud-panel top-right">
+        <div id="customer-waiting-badge" class="waiting-badge hidden">CUSTOMER WAITING AT REGISTER!</div>
+        <div class="panel-title">SHIFT CHECKLIST</div>
+        <ul id="chore-list" class="chore-list"></ul>
+        <div id="freezer-hud" class="freezer-hud hidden"></div>
+      </div>
+
+      <!-- Center: Crosshair & Interact Prompt -->
+      <div id="crosshair">+</div>
+      <div id="interact-prompt" class="interact-prompt hidden"></div>
+      <div id="progress-prompt" class="progress-prompt hidden">
+        <div id="progress-label">WORKING...</div>
+        <div class="bar-track"><div id="bar-progress" class="bar-fill progress" style="width:0%"></div></div>
+      </div>
+
+      <!-- Bottom Center: Subtitles & 3-Slot Hotbar -->
+      <div id="subtitle-box" class="subtitle-box hidden"></div>
+
+      <div id="hotbar" class="hotbar">
+        <div class="hotbar-slot active" data-slot="0">
+          <span class="slot-num">1</span>
+          <div class="slot-name">EMPTY</div>
+          <div class="slot-meta"></div>
+        </div>
+        <div class="hotbar-slot" data-slot="1">
+          <span class="slot-num">2</span>
+          <div class="slot-name">EMPTY</div>
+          <div class="slot-meta"></div>
+        </div>
+        <div class="hotbar-slot" data-slot="2">
+          <span class="slot-num">3</span>
+          <div class="slot-name">EMPTY</div>
+          <div class="slot-meta"></div>
+        </div>
+      </div>
+
+      <div id="pointer-hint" class="pointer-hint">CLICK SCREEN TO LOCK MOUSE &amp; PLAY</div>
+    </div>
+
+    <!-- STORE PHONE MODAL -->
+    <div id="phone-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span>STORE LANDLINE — MILE 51</span>
+          <button id="btn-close-phone" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <div class="phone-section">
+            <label for="input-emp-id">EMPLOYEE ID CODE (ON CARD: <b>5446</b>)</label>
+            <div class="phone-row">
+              <input id="input-emp-id" type="text" maxlength="6" placeholder="5446" />
+              <button id="btn-clock-in" class="btn-primary">CLOCK IN</button>
+              <button id="btn-clock-out" class="btn-danger">CLOCK OUT</button>
+            </div>
+            <p id="phone-clock-note" class="muted-note">Type your 4-digit Employee ID (5446) to clock in or out. Clocking out before finishing all chores fails the day.</p>
+          </div>
+          <hr class="modal-sep" />
+          <div class="phone-section">
+            <div class="cleaner-call-header">
+              <span>CLEANER HOTLINE: <b>555-0151</b></span>
+              <span id="phone-calls-left" class="badge">1 CALL LEFT TODAY</span>
+            </div>
+            <button id="btn-call-cleaner" class="btn-secondary">CALL CLEANER FOR PICKUP</button>
+            <p id="phone-cleaner-note" class="muted-note">The Official answers 1 pickup call per day (~20s arrival). Store extra specimens in the Walk-In Freezer.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MINI-FRIDGE MODAL -->
+    <div id="fridge-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span>FRONT-DESK MINI FRIDGE (DAYS 1–15 SUPPLY)</span>
+          <button id="btn-close-fridge" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted-note">Only Water and Cigarettes restore Sanity. Manage your 15-day stash wisely.</p>
+          <div class="fridge-grid">
+            <div class="fridge-item">
+              <div class="item-title">BOTTLED WATER</div>
+              <div class="item-count">Remaining: <b id="fridge-water-count">15</b></div>
+              <div class="item-effect">+25 Sanity</div>
+              <button id="btn-drink-water" class="btn-primary">DRINK WATER</button>
+            </div>
+            <div class="fridge-item">
+              <div class="item-title">CIGARETTE PACK</div>
+              <div class="item-count">Remaining: <b id="fridge-cigs-count">15</b></div>
+              <div class="item-effect">+30 Sanity</div>
+              <button id="btn-smoke-cig" class="btn-primary">SMOKE CIGARETTE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARMORY WARDROBE MODAL -->
+    <div id="armory-modal" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <span>ARMORY WARDROBE — BALANCE: <b id="armory-cash">$0</b></span>
+          <button id="btn-close-armory" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <div class="armory-swap-row">
+            <span>OWNED WEAPONS (SWAP INTO SELECTED SLOT):</span>
+            <div id="armory-owned-list" class="owned-chips"></div>
+          </div>
+          <hr class="modal-sep" />
+          <div id="armory-catalog" class="armory-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AUTOPSY HARVESTING & REWARD WHEEL MODAL -->
+    <div id="harvest-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span>AUTOPSY LAB — SPECIMEN RESEARCH</span>
+          <button id="btn-close-harvest" class="btn-close">CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <div id="harvest-stage-game" class="center-col">
+            <p class="muted-note">Keep your surgical cursor steady inside the moving target ring to extract research data.</p>
+            <canvas id="harvest-canvas" width="320" height="220" class="harvest-canvas"></canvas>
+          </div>
+          <div id="harvest-stage-wheel" class="center-col hidden">
+            <p class="muted-note">Data extracted! Spin the Cleaner's Reward Wheel for gear, buffs, or bonus cash.</p>
+            <button id="btn-spin-wheel" class="btn-primary">SPIN REWARD WHEEL</button>
+            <div id="wheel-result" class="wheel-result"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECURITY CAMERA SYSTEM MODAL -->
+    <div id="cctv-modal" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <span>SECURITY CAMERA SYSTEM — LIVE FEEDS [C]</span>
+          <button id="btn-close-cctv" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <div id="cctv-grid" class="cctv-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FULL-SCREEN PAUSING DIALOGUE / BRIEFING MODAL -->
+    <div id="dialogue-modal" class="modal hidden">
+      <div class="modal-card dialogue-card">
+        <div class="modal-header">
+          <span id="dialogue-speaker">BRIEFING</span>
+        </div>
+        <div class="modal-body dialogue-body">
+          <h2 id="dialogue-title" class="dialogue-title"></h2>
+          <div id="dialogue-content" class="dialogue-content"></div>
+          <div class="dialogue-footer">
+            <button id="btn-dialogue-alt" class="btn-secondary btn-large hidden">OPTION B</button>
+            <button id="btn-dialogue-continue" class="btn-primary btn-large">CONTINUE [SPACE]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE MENU -->
+    <div id="pause-modal" class="modal hidden">
+      <div class="modal-card compact">
+        <div class="modal-header"><span>SHIFT PAUSED</span></div>
+        <div class="modal-body center-col">
+          <button id="btn-resume" class="btn-primary">RESUME</button>
+          <button id="btn-invert-y-pause" class="btn-secondary">INVERT MOUSE Y: ON</button>
+          <div class="setting-row">
+            <span>BRIGHTNESS</span>
+            <input id="slider-brightness-pause" type="range" min="0.6" max="2.4" step="0.05" value="1.25" />
+            <span id="val-brightness-pause">125%</span>
+          </div>
+          <button id="btn-restart-day" class="btn-secondary">RESTART CURRENT DAY</button>
+          <button id="btn-quit-title" class="btn-danger">QUIT TO TITLE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEATH / FAILURE OVERLAY -->
+    <div id="death-screen" class="screen hidden">
+      <div class="death-box">
+        <h2 id="death-title">YOU DIED</h2>
+        <p id="death-reason">The desert claims another night shift clerk.</p>
+        <button id="btn-death-retry" class="btn-primary">RESTART DAY</button>
+      </div>
+    </div>
+
+    <!-- DAY SUMMARY SCREEN -->
+    <div id="summary-screen" class="screen hidden">
+      <div class="summary-box">
+        <h2 id="summary-title">SHIFT COMPLETE</h2>
+        <div id="summary-lines" class="summary-lines"></div>
+        <div id="summary-total" class="summary-total"></div>
+        <button id="btn-next-day" class="btn-primary">START NEXT DAY</button>
+        <button id="btn-summary-title" class="btn-secondary hidden">RETURN TO TITLE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,1369 @@
+import * as THREE from 'three';
+import { sound } from './audio.js';
+import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
+import { loadSpriteTexture } from './textures.js?v=6';
+
+export const USE_CUSTOMER_SPRITES = true;
+
+const SPRITE_TEXTURES = {
+  standard: loadSpriteTexture('assets/sprites/standard_mutant.png'),
+  armored: loadSpriteTexture('assets/sprites/armored_mutant.png'),
+  mimic: loadSpriteTexture('assets/sprites/mimic_customer.png'),
+  mimicDisguise: loadSpriteTexture('assets/sprites/customer_balding.png', { mimicEyes: true }),
+  flame: loadSpriteTexture('assets/sprites/standard_mutant.png', { tint: [1.4, 0.72, 0.35] }),
+  minotaur: loadSpriteTexture('assets/sprites/armored_mutant.png', { tint: [0.88, 0.65, 0.65] }),
+  cleaner: loadSpriteTexture('assets/sprites/cleaner.png'),
+  downed: loadSpriteTexture('assets/sprites/downed_pile.png'),
+  customerTrucker: loadSpriteTexture('assets/sprites/customer_trucker.png'),
+  customerBalding: loadSpriteTexture('assets/sprites/customer_balding.png'),
+  customerJacket: loadSpriteTexture('assets/sprites/customer_jacket.png'),
+};
+
+const AMBUSH_SPOTS = [
+  new THREE.Vector3(1.3, 0, 1.3),
+  new THREE.Vector3(1.3, 0, -1.3),
+  new THREE.Vector3(1.3, 0, -4.0),
+  new THREE.Vector3(5.5, 0, 1.3),
+  new THREE.Vector3(5.5, 0, -4.0),
+  new THREE.Vector3(2.5, 0, 4.5),
+  new THREE.Vector3(-2.4, 0, -0.4),
+];
+
+function makeBillboardGroup(tex, width, height) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.25,
+    side: THREE.DoubleSide,
+    roughness: 0.92,
+  });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+  plane.position.y = height / 2;
+  plane.frustumCulled = false;
+  group.add(plane);
+  return { group, plane };
+}
+
+function makeCharTex(w, h, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeFaceTexture(skinHex, balding = false) {
+  const base = `#${new THREE.Color(skinHex).getHexString()}`;
+  return makeCharTex(64, 64, (ctx) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 64, 64);
+    // Hair/scalp shadow at top & back
+    if (!balding) {
+      ctx.fillStyle = '#241c16';
+      ctx.fillRect(0, 0, 64, 14);
+    }
+    // Face centered at u=0.5 (x=32)
+    // Shadowed eye sockets & pupils
+    ctx.fillStyle = 'rgba(45, 28, 22, 0.45)';
+    ctx.fillRect(21, 22, 9, 6);
+    ctx.fillRect(34, 22, 9, 6);
+    ctx.fillStyle = '#181412';
+    ctx.fillRect(24, 24, 4, 3);
+    ctx.fillRect(37, 24, 4, 3);
+    // Eyebrows
+    ctx.fillStyle = '#2d221b';
+    ctx.fillRect(21, 20, 9, 2);
+    ctx.fillRect(34, 20, 9, 2);
+    // Nose shadow & mouth
+    ctx.fillStyle = 'rgba(60, 35, 25, 0.35)';
+    ctx.fillRect(30, 27, 4, 9);
+    ctx.fillStyle = '#5c332c';
+    ctx.fillRect(26, 40, 12, 3);
+    // Subtle stubble / jaw grit
+    ctx.fillStyle = 'rgba(30, 22, 18, 0.16)';
+    ctx.fillRect(20, 42, 24, 14);
+  });
+}
+
+function makeFlannelTexture(shirtColor) {
+  const col = new THREE.Color(shirtColor);
+  const base = `#${col.getHexString()}`;
+  const dark = `#${col.clone().multiplyScalar(0.55).getHexString()}`;
+  return makeCharTex(64, 64, (ctx) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = dark;
+    for (let i = 0; i < 64; i += 8) {
+      ctx.fillRect(i, 0, 3, 64);
+      ctx.fillRect(0, i, 64, 2);
+    }
+    // Shirt collar & button placket
+    ctx.fillStyle = 'rgba(20, 20, 22, 0.45)';
+    ctx.fillRect(30, 0, 4, 64);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+    for (let i = 0; i < 60; i++) {
+      ctx.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+    }
+  });
+}
+
+function makeJeansTexture() {
+  return makeCharTex(64, 64, (ctx) => {
+    ctx.fillStyle = '#263140';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let x = 0; x < 64; x += 3) {
+      ctx.fillRect(x, 0, 1, 64);
+    }
+    ctx.fillStyle = 'rgba(20,16,12,0.22)';
+    ctx.fillRect(0, 34, 64, 12);
+  });
+}
+
+function makeHumanoid({ height = 1.75, shirtColor = 0x3b5998, skinColor = 0xd4aa87, balding = false }) {
+  const group = new THREE.Group();
+  const scale = height / 1.75;
+
+  const torsoMat = new THREE.MeshStandardMaterial({ map: makeFlannelTexture(shirtColor), roughness: 0.85 });
+  const jeansMat = new THREE.MeshStandardMaterial({ map: makeJeansTexture(), roughness: 0.9 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.8 });
+  const faceMat = new THREE.MeshStandardMaterial({ map: makeFaceTexture(skinColor, balding), roughness: 0.82 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 0.85 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x241a12, roughness: 0.7 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.9 });
+
+  const addMesh = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // Articulated Leg Pivots at hip height (y = 0.82 * scale)
+  const hipY = 0.82 * scale;
+  function makeLeg(sideX) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, hipY, 0);
+    // Thigh + shin tapered cylinder
+    addMesh(pivot, new THREE.CylinderGeometry(0.095, 0.07, 0.72 * scale, 7), jeansMat, 0, -0.36 * scale, 0);
+    // Work boot
+    addMesh(pivot, new THREE.BoxGeometry(0.13, 0.11 * scale, 0.22), bootMat, 0, -0.76 * scale, 0.03);
+    group.add(pivot);
+    return pivot;
+  }
+  const legL = makeLeg(-0.11);
+  const legR = makeLeg(0.11);
+
+  // Pelvis / Hips + Belt
+  addMesh(group, new THREE.CylinderGeometry(0.165, 0.17, 0.16 * scale, 7), jeansMat, 0, hipY + 0.04 * scale, 0);
+  addMesh(group, new THREE.CylinderGeometry(0.172, 0.172, 0.045 * scale, 7), beltMat, 0, hipY + 0.11 * scale, 0);
+
+  // Sculpted Torso (wider shoulders, narrower waist)
+  const torso = addMesh(group, new THREE.CylinderGeometry(0.20, 0.165, 0.54 * scale, 7), torsoMat, 0, hipY + 0.39 * scale, 0);
+  torso.scale.set(1.12, 1, 0.74);
+
+  // Articulated Arm Pivots at shoulder height
+  const shoulderY = hipY + 0.60 * scale;
+  function makeArm(sideX) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, shoulderY, 0);
+    // Sleeve
+    addMesh(pivot, new THREE.CylinderGeometry(0.068, 0.052, 0.46 * scale, 6), torsoMat, 0, -0.23 * scale, 0);
+    // Skin hand
+    addMesh(pivot, new THREE.BoxGeometry(0.075, 0.10 * scale, 0.085), skinMat, 0, -0.50 * scale, 0.01);
+    group.add(pivot);
+    return pivot;
+  }
+  const armL = makeArm(-0.26);
+  const armR = makeArm(0.26);
+
+  // Head Pivot (neck + sculpted head + hair or trucker cap)
+  const head = new THREE.Group();
+  head.position.set(0, hipY + 0.67 * scale, 0);
+  addMesh(head, new THREE.CylinderGeometry(0.065, 0.075, 0.10 * scale, 6), skinMat, 0, 0.04 * scale, 0);
+  const skull = addMesh(head, new THREE.SphereGeometry(0.142, 8, 7), faceMat, 0, 0.18 * scale, 0, 0, -Math.PI / 2, 0);
+  skull.scale.set(0.95, 1.08, 0.90);
+
+  if (balding) {
+    // Horseshoe hair rim around sides/back
+    const rim = addMesh(head, new THREE.TorusGeometry(0.125, 0.025, 5, 8, Math.PI * 1.2), hairMat, 0, 0.17 * scale, -0.02, Math.PI / 2, 0, Math.PI * 0.9);
+    rim.scale.set(0.95, 1.0, 1.0);
+  } else if (Math.random() < 0.45) {
+    // 1990s Trucker baseball cap
+    const capMat = new THREE.MeshStandardMaterial({ color: Math.random() < 0.5 ? 0x6e2a24 : 0x263b54, roughness: 0.85 });
+    const crown = addMesh(head, new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat, 0, 0.21 * scale, 0);
+    crown.scale.set(0.96, 0.9, 1.02);
+    addMesh(head, new THREE.BoxGeometry(0.21, 0.022, 0.14), capMat, 0, 0.22 * scale, 0.14, 0.12, 0, 0);
+  } else {
+    // Hair cap
+    const hair = addMesh(head, new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat, 0, 0.20 * scale, -0.01);
+    hair.scale.set(0.96, 1.02, 0.98);
+  }
+  group.add(head);
+
+  return { group, rig: { legL, legR, armL, armR, head, torso } };
+}
+
+export class EntityManager {
+  constructor(
+    scene,
+    colliders,
+    onSubtitle,
+    onPlayerDeath,
+    onDamageFlash,
+    onCustomerKilled = null,
+    onWitnessPanic = null,
+    onMonsterKilledCustomer = null,
+    onSpecimenBagged = null,
+    onCustomerUsedBathroom = null,
+    onCustomerUsedTrash = null
+  ) {
+    this.scene = scene;
+    this.colliders = colliders || [];
+    this.onSubtitle = onSubtitle;
+    this.onPlayerDeath = onPlayerDeath;
+    this.onDamageFlash = onDamageFlash;
+    this.onCustomerKilled = onCustomerKilled;
+    this.onWitnessPanic = onWitnessPanic;
+    this.onMonsterKilledCustomer = onMonsterKilledCustomer;
+    this.onSpecimenBagged = onSpecimenBagged;
+    this.onCustomerUsedBathroom = onCustomerUsedBathroom;
+    this.onCustomerUsedTrash = onCustomerUsedTrash;
+    this.entities = [];
+  }
+
+  clear() {
+    for (const e of this.entities) {
+      this.scene.remove(e.mesh);
+    }
+    this.entities = [];
+  }
+
+  isEntityPosClear(x, z, radius = 0.35) {
+    for (const c of this.colliders) {
+      if (c.disabled) continue;
+      if (c.tag === 'car' || c.tag === 'pole' || c.tag === 'generator' || c.tag === 'warehouse_drop') continue;
+      const closestX = Math.max(c.minX, Math.min(x, c.maxX));
+      const closestZ = Math.max(c.minZ, Math.min(z, c.maxZ));
+      const dx = x - closestX;
+      const dz = z - closestZ;
+      if (dx * dx + dz * dz < radius * radius) return false;
+    }
+    return true;
+  }
+
+  moveEntityWithCollision(ent, dx, dz, radius = 0.35) {
+    const pos = ent.mesh.position;
+    let moved = false;
+    if (this.isEntityPosClear(pos.x + dx, pos.z, radius)) {
+      pos.x += dx;
+      moved = true;
+    }
+    if (this.isEntityPosClear(pos.x, pos.z + dz, radius)) {
+      pos.z += dz;
+      moved = true;
+    }
+    return moved;
+  }
+
+  snapToOpenFloor(pos, radius = 0.65) {
+    if (this.isEntityPosClear(pos.x, pos.z, radius)) return;
+    const indoors = pos.x >= -10 && pos.x <= 8 && pos.z >= -6 && pos.z <= 6;
+    for (let r = 0.5; r <= 3.5; r += 0.5) {
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        const nx = pos.x + Math.cos(ang) * r;
+        const nz = pos.z + Math.sin(ang) * r;
+        if (indoors && (nx < -9.2 || nx > 7.2 || nz < -5.2 || nz > 5.2)) continue;
+        if (this.isEntityPosClear(nx, nz, radius)) {
+          pos.x = nx;
+          pos.z = nz;
+          return;
+        }
+      }
+    }
+  }
+
+  stepAlongWaypoints(ent, speed, dt, onDone) {
+    if (!ent.waypoints || ent.waypoints.length === 0) {
+      if (onDone) onDone();
+      return;
+    }
+    const wp = ent.waypoints[0];
+    if (wp.pause && wp.pause > 0) {
+      wp.pause -= dt;
+      return;
+    }
+    const target = wp.pos || wp;
+    const dir = target.clone().sub(ent.mesh.position);
+    dir.y = 0;
+    if (dir.length() > 0.3) {
+      dir.normalize();
+      const bypassCollision = ent.kind === 'mutant' && ent.state === 'active';
+      if (bypassCollision) {
+        ent.mesh.position.x += dir.x * speed * dt;
+        ent.mesh.position.z += dir.z * speed * dt;
+      } else {
+        this.moveEntityWithCollision(ent, dir.x * speed * dt, dir.z * speed * dt, 0.3);
+      }
+      if (!ent.isBillboard) {
+        ent.mesh.lookAt(target.x, ent.mesh.position.y, target.z);
+      }
+    } else {
+      if (wp.onReach) wp.onReach();
+      ent.waypoints.shift();
+      if (ent.waypoints.length === 0 && onDone) onDone();
+    }
+  }
+
+  spawnCleaner(waypoints, onArrived) {
+    const { group } = makeBillboardGroup(SPRITE_TEXTURES.cleaner, 2.25, 2.25);
+    const carriedBag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.5, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x263f4d, roughness: 0.8 })
+    );
+    carriedBag.position.set(0.5, 0.9, 0.15);
+    carriedBag.visible = false;
+    group.add(carriedBag);
+
+    group.position.set(2.5, 0, 12.5);
+    this.scene.add(group);
+    const ent = {
+      id: `cleaner_${Date.now()}`,
+      kind: 'cleaner',
+      isBillboard: true,
+      mesh: group,
+      carriedBag,
+      waypoints: waypoints || [
+        new THREE.Vector3(2.5, 0, 5.2),
+        new THREE.Vector3(0.6, 0, 4.4),
+      ],
+      state: 'walking',
+      onArrived,
+      interactable: null,
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
+  sendCleanerOut(cleaner, onCounterDrop = null, viaFreezerFirst = false) {
+    cleaner.state = 'leaving';
+    if (viaFreezerFirst) {
+      cleaner.waypoints = [
+        new THREE.Vector3(-3.2, 0, -3.5),
+        { pos: new THREE.Vector3(0.8, 0, -3.5), pause: 0.4 },
+        new THREE.Vector3(2.5, 0, 4.8),
+        new THREE.Vector3(2.5, 0, 13.5),
+      ];
+    } else if (onCounterDrop) {
+      cleaner.onCounterDrop = onCounterDrop;
+      cleaner.waypoints = [
+        new THREE.Vector3(-3.2, 0, -3.5),
+        new THREE.Vector3(0.8, 0, -3.5),
+        { pos: new THREE.Vector3(0.65, 0, 3.6), pause: 0, onReach: () => onCounterDrop() },
+        new THREE.Vector3(2.5, 0, 4.8),
+        new THREE.Vector3(2.5, 0, 13.5),
+      ];
+    } else {
+      cleaner.waypoints = [
+        new THREE.Vector3(-3.2, 0, -3.5),
+        new THREE.Vector3(0.8, 0, -3.5),
+        new THREE.Vector3(2.5, 0, 4.8),
+        new THREE.Vector3(2.5, 0, 13.5),
+      ];
+    }
+  }
+
+  getCorridorBrowseWaypoints(allowSpecialStops = true) {
+    const corridors = [3.8, 1.3, -1.3, -4.0];
+    for (let i = corridors.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [corridors[i], corridors[j]] = [corridors[j], corridors[i]];
+    }
+    const stopCount = 1 + Math.floor(Math.random() * 2);
+    const picked = corridors.slice(0, stopCount);
+    const wps = [{ pos: new THREE.Vector3(2.5, 0, 5.0), pause: 0 }];
+    for (const z of picked) {
+      const aisleX = 3.0 + Math.random() * 3.3;
+      const pause = 1.0 + Math.random() * 1.4;
+      wps.push({ pos: new THREE.Vector3(1.3, 0, z), pause: 0 });
+      wps.push({ pos: new THREE.Vector3(aisleX, 0, z), pause });
+      wps.push({ pos: new THREE.Vector3(1.3, 0, z), pause: 0 });
+    }
+    if (allowSpecialStops && Math.random() < 0.45) {
+      wps.push({ pos: new THREE.Vector3(2.8, 0, -4.8), pause: 0 });
+      wps.push({
+        pos: new THREE.Vector3(2.8, 0, -7.0),
+        pause: 1.8,
+        onReach: () => { if (this.onCustomerUsedBathroom) this.onCustomerUsedBathroom(); },
+      });
+      wps.push({ pos: new THREE.Vector3(2.8, 0, -4.8), pause: 0 });
+    }
+    if (allowSpecialStops && Math.random() < 0.5) {
+      wps.push({
+        pos: new THREE.Vector3(-0.8, 0, -4.3),
+        pause: 0.9,
+        onReach: () => { if (this.onCustomerUsedTrash) this.onCustomerUsedTrash(); },
+      });
+    }
+    wps.push({ pos: new THREE.Vector3(1.3, 0, 4.4), pause: 0 });
+    wps.push({ pos: new THREE.Vector3(0.55, 0, 4.6), pause: 0 });
+    return wps;
+  }
+
+  spawnCustomer({ name = 'Customer', shirtColor = 0x3b6e8c, balding = false, onAtCounter = null }) {
+    let mesh;
+    let rig = null;
+    let isBillboard = false;
+    let standPlane = null;
+
+    if (USE_CUSTOMER_SPRITES) {
+      const pool = [
+        SPRITE_TEXTURES.customerTrucker,
+        SPRITE_TEXTURES.customerJacket,
+        SPRITE_TEXTURES.customerBalding,
+      ];
+      const tex = balding
+        ? SPRITE_TEXTURES.customerBalding
+        : pool[Math.floor(Math.random() * pool.length)];
+      const bb = makeBillboardGroup(tex, 1.55, 1.95);
+      mesh = bb.group;
+      standPlane = bb.plane;
+      isBillboard = true;
+    } else {
+      const model = makeHumanoid({ height: 1.75, shirtColor, balding });
+      mesh = model.group;
+      rig = model.rig;
+    }
+
+    mesh.position.set(2.5, 0, 12.0);
+    this.scene.add(mesh);
+
+    const ent = {
+      id: `cust_${Date.now()}_${Math.random()}`,
+      kind: 'customer',
+      name,
+      balding,
+      isWitness: true,
+      isBillboard,
+      standPlane,
+      mesh,
+      rig,
+      walkCycle: 0,
+      waypoints: this.getCorridorBrowseWaypoints(),
+      state: 'browsing',
+      alive: true,
+      onAtCounter,
+      interactable: {
+        id: `bag_cust_${Date.now()}_${Math.random()}`,
+        mesh,
+        label: '[E] Bag Witness (Needs Specimen Bag)',
+        range: 2.8,
+        enabled: false,
+        onInteract: () => this.tryBagEntity(ent),
+      },
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
+  sendCustomerOut(cust) {
+    cust.state = 'leaving';
+    cust.waypoints = [
+      new THREE.Vector3(2.5, 0, 5.0),
+      new THREE.Vector3(2.5, 0, 13.0),
+    ];
+  }
+
+  spawnSilhouette(mode = 'flee', x = 2.5, z = 54) {
+    const model = makeHumanoid({ height: 2.2 });
+    model.group.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.material = new THREE.MeshBasicMaterial({ color: 0x030303 });
+      }
+    });
+    model.group.position.set(x, 0, z);
+    this.scene.add(model.group);
+    const ent = {
+      id: `sil_${Date.now()}`,
+      kind: 'silhouette',
+      mode,
+      mesh: model.group,
+      state: 'idle',
+      attackCooldown: 0.8,
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
+  spawnMimicCustomer(onAtCounter) {
+    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.mimicDisguise, 1.58, 1.98);
+    group.position.set(2.5, 0, 12.0);
+    this.scene.add(group);
+    const ent = {
+      id: `mimic_${Date.now()}`,
+      kind: 'mutant',
+      variant: 'Mimic',
+      isArmored: false,
+      isMimic: true,
+      mimicRevealed: false,
+      isBillboard: true,
+      standPlane: plane,
+      animTime: 0,
+      aiPhase: 'stalk',
+      aiTimer: 2.0,
+      mesh: group,
+      waypoints: this.getCorridorBrowseWaypoints(),
+      state: 'browsing',
+      alive: true,
+      tranqHits: 0,
+      shotgunHits: 0,
+      staggerTimer: 0,
+      attackCooldown: 1.0,
+      damage: 18,
+      speed: 3.4,
+      onAtCounter,
+      onDowned: null,
+      interactable: {
+        id: `bag_mimic_${Date.now()}`,
+        mesh: group,
+        label: '[E] Bag Dead Mimic (Needs Specimen Bag)',
+        range: 2.8,
+        enabled: false,
+        onInteract: () => this.tryBagEntity(ent),
+      },
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
+  spawnMutant({ variant = 'Standard', entryType = 'front_door', x = 0.8, z = 4.2, onDowned = null }) {
+    const isArmored = variant === 'Armored';
+    const isFireWeak = variant === 'FireWeak';
+    const isVentLurker = variant === 'VentLurker';
+    const isBoss = variant === 'Boss' || variant === 'Minotaur';
+    const isMinotaur = variant === 'Minotaur';
+
+    let tex = SPRITE_TEXTURES.standard;
+    let w = 2.25;
+    let h = 2.55;
+    if (isArmored) {
+      tex = SPRITE_TEXTURES.armored;
+      w = 2.45;
+      h = 2.7;
+    } else if (isFireWeak) {
+      tex = SPRITE_TEXTURES.flame;
+    } else if (isBoss) {
+      tex = SPRITE_TEXTURES.minotaur;
+      w = 2.75;
+      h = isMinotaur ? 3.25 : 3.05;
+    }
+
+    const { group, plane } = makeBillboardGroup(tex, w, h);
+
+    // Thermal signature aura (visible through walls when Heat Visor [V] is ON)
+    const thermalAura = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.48, h * 0.82, 0.25),
+      new THREE.MeshBasicMaterial({
+        color: isFireWeak ? 0xffaa00 : 0xff3300,
+        transparent: true,
+        opacity: 0.72,
+        depthTest: false,
+      })
+    );
+    thermalAura.position.y = h * 0.45;
+    thermalAura.renderOrder = 999;
+    thermalAura.visible = Boolean(gameState.heatVisorOn);
+    group.add(thermalAura);
+
+    let waypoints = [];
+    if (isVentLurker) {
+      group.position.set(x, 2.35, z);
+    } else if (entryType === 'vent') {
+      group.position.set(x, 3.05, z);
+    } else if (entryType === 'front_door') {
+      group.position.set(2.5, 0, 14.5);
+      waypoints = [new THREE.Vector3(2.5, 0, 5.0)];
+    } else if (entryType === 'back_door') {
+      group.position.set(4.6, 0, -11.0);
+      waypoints = [
+        new THREE.Vector3(4.8, 0, -7.2),
+        new THREE.Vector3(6.3, 0, -6.8),
+        new THREE.Vector3(6.3, 0, -4.8),
+      ];
+    } else if (entryType === 'aisle_corner') {
+      group.position.set(7.2, 0, -4.4);
+      waypoints = [new THREE.Vector3(1.5, 0, -4.4)];
+    } else if (entryType === 'direct') {
+      group.position.set(x, 0, z);
+    }
+
+    this.scene.add(group);
+    if (!isMinotaur) sound.monsterArrival();
+
+    const ent = {
+      id: `mutant_${Date.now()}_${Math.random()}`,
+      kind: 'mutant',
+      variant,
+      isArmored,
+      isFireWeak,
+      isVentLurker,
+      isBoss,
+      isMinotaur,
+      isBillboard: true,
+      standPlane: plane,
+      thermalAura,
+      hitFlashTimer: 0,
+      animTime: 0,
+      aiPhase: isMinotaur ? 'patrol' : 'stalk',
+      aiTimer: 1.6 + Math.random() * 1.2,
+      targetType: 'player',
+      lastPos: group.position.clone(),
+      stuckTimer: 0,
+      mesh: group,
+      waypoints,
+      state: 'active',
+      alive: true,
+      tranqHits: 0,
+      shotgunHits: 0,
+      staggerTimer: 0,
+      attackCooldown: 1.0,
+      damage: isMinotaur ? 100 : isBoss ? 25 : isArmored ? 20 : 12,
+      speed: isMinotaur ? 5.9 : isBoss ? 3.8 : isArmored ? 2.8 : 3.4,
+      onDowned,
+      interactable: {
+        id: `bag_mut_${Date.now()}_${Math.random()}`,
+        mesh: group,
+        label: '[E] Bag Specimen (Needs Specimen Bag)',
+        range: 2.8,
+        enabled: false,
+        onInteract: () => this.tryBagEntity(ent),
+      },
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
+  setThermalVision(on) {
+    for (const e of this.entities) {
+      if (e.thermalAura) {
+        e.thermalAura.visible = Boolean(on) && e.state !== 'downed' && e.state !== 'bagged' && e.mesh.visible;
+      }
+    }
+  }
+
+  spawnSquad(count = 4) {
+    const offsets = [[-1.5, 1.5], [1.5, 1.5], [-2.2, 3.0], [2.2, 3.0]];
+    for (let i = 0; i < count; i++) {
+      const model = makeHumanoid({ height: 1.78, shirtColor: 0x242c24, skinColor: 0xc8a484 });
+      const [ox, oz] = offsets[i % offsets.length];
+      model.group.position.set(ox, 0, 5.2 + oz);
+      this.scene.add(model.group);
+      this.entities.push({
+        id: `trooper_${i}_${Date.now()}`,
+        kind: 'trooper',
+        mesh: model.group,
+        rig: model.rig,
+        walkCycle: 0,
+        offsetX: ox,
+        offsetZ: oz,
+        fireCooldown: 0.4 + Math.random() * 0.6,
+        state: 'active',
+      });
+    }
+  }
+
+  tryBagEntity(ent) {
+    const slot = gameState.slots[gameState.selectedSlot];
+    const bagSlotIdx = slot && slot.id === 'specimen_bag'
+      ? gameState.selectedSlot
+      : gameState.slots.findIndex((s) => s && s.id === 'specimen_bag');
+
+    if (bagSlotIdx === -1) {
+      this.onSubtitle('Need a Specimen Bag from under the counter first!');
+      return false;
+    }
+
+    const isWitness = ent.kind === 'customer';
+    const labelVariant = isWitness ? 'Witness' : ent.variant;
+    gameState.slots[bagSlotIdx] = createBaggedSpecimenItem(labelVariant, ent.alive, isWitness);
+    gameState.selectedSlot = bagSlotIdx;
+    ent.state = 'bagged';
+    ent.interactable.enabled = false;
+    ent.mesh.visible = false;
+    sound.pickup();
+    if (isWitness) {
+      this.onSubtitle(ent.alive
+        ? 'Bagged live witness. Store in Walk-In Freezer so the Cleaner takes them ($0).'
+        : 'Bagged dead customer. Move body to the Walk-In Freezer.');
+    } else {
+      this.onSubtitle(`Bagged ${ent.alive ? 'live' : 'dead'} ${ent.variant} specimen. Store in Walk-In Freezer or call Cleaner.`);
+      if (this.onSpecimenBagged) this.onSpecimenBagged(ent);
+    }
+    return true;
+  }
+
+  revealMimic(ent) {
+    if (!ent || !ent.isMimic || ent.mimicRevealed) return;
+    ent.mimicRevealed = true;
+    if (ent.standPlane) {
+      ent.standPlane.material.map = SPRITE_TEXTURES.standard;
+      ent.standPlane.material.needsUpdate = true;
+      ent.standPlane.scale.set(1.35, 1.25, 1);
+    }
+  }
+
+  handlePlayerShot(weaponItem, camera) {
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+    const targetMeshes = [];
+    for (const e of this.entities) {
+      if (!e.mesh.visible) continue;
+      if ((e.kind === 'mutant' && (e.state === 'active' || e.state === 'staggered' || e.state === 'browsing' || e.state === 'waiting')) || (e.kind === 'customer' && e.alive)) {
+        targetMeshes.push(e.mesh);
+      }
+    }
+
+    const hits = raycaster.intersectObjects(targetMeshes, true);
+    if (hits.length === 0) return;
+
+    const hitObj = hits[0].object;
+    const hitEnt = this.entities.find((e) => e.mesh === hitObj || hitObj.parent === e.mesh || e.mesh.children.includes(hitObj));
+    if (!hitEnt) return;
+
+    if (hitEnt.kind === 'customer') {
+      if (weaponItem.id === 'tranq') {
+        hitEnt.alive = true;
+        hitEnt.state = 'downed';
+        this.snapToOpenFloor(hitEnt.mesh.position);
+        hitEnt.mesh.rotation.x = -Math.PI / 2;
+        hitEnt.mesh.position.y = 0.25;
+        hitEnt.interactable.enabled = true;
+        hitEnt.interactable.label = '[E] Bag Live Witness (Prevent Leak)';
+        sound.pickup();
+        this.onSubtitle('Witness tranquilized! Bag them and store in the Walk-In Freezer for the Cleaner ($0).');
+        return;
+      }
+      hitEnt.alive = false;
+      hitEnt.state = 'downed';
+      this.snapToOpenFloor(hitEnt.mesh.position);
+      hitEnt.mesh.rotation.x = -Math.PI / 2;
+      hitEnt.mesh.position.y = 0.25;
+      hitEnt.interactable.enabled = true;
+      hitEnt.interactable.label = '[E] Bag Dead Customer';
+      addCash(-1000, 'Cleaner Body-Disposal Fee (Civilian)');
+      this.onSubtitle('Cleaner: "That was a civilian. -$1,000 disposal fee."');
+      if (this.onCustomerKilled) this.onCustomerKilled(hitEnt);
+      return;
+    }
+
+    if (hitEnt.kind === 'mutant') {
+      if (hitEnt.state === 'browsing' || hitEnt.state === 'waiting') {
+        hitEnt.state = 'active';
+        hitEnt.waypoints = [];
+        this.revealMimic(hitEnt);
+        sound.monsterArrival();
+      }
+      if (hitEnt.isMinotaur) {
+        hitEnt.hitFlashTimer = 0.14;
+        hitEnt.state = 'staggered';
+        hitEnt.staggerTimer = 0.6;
+        this.onSubtitle('The Minotaur shrugs off the shot—RUN!');
+        return;
+      }
+      hitEnt.hitFlashTimer = 0.14;
+
+      if (hitEnt.isFireWeak) {
+        if (weaponItem.id === 'flamethrower') {
+          hitEnt.shotgunHits += 1;
+          if (hitEnt.shotgunHits >= 2) this.downMutant(hitEnt, false);
+        } else {
+          hitEnt.state = 'staggered';
+          hitEnt.staggerTimer = 0.9;
+          this.onSubtitle('Bullets bounce off! Burn it with the Flamethrower!');
+        }
+        return;
+      }
+
+      if (hitEnt.isBoss) {
+        if (weaponItem.id === 'tranq') {
+          hitEnt.state = 'staggered';
+          hitEnt.staggerTimer = 0.8;
+          this.onSubtitle('Tranq barely slows the Boss! Use heavy weapons!');
+        } else {
+          const dmg = weaponItem.id === 'ar' ? 0.65 : weaponItem.id === 'flamethrower' ? 0.85 : 1.0;
+          hitEnt.shotgunHits += dmg;
+          if (hitEnt.shotgunHits >= 6) {
+            this.downMutant(hitEnt, false);
+          } else {
+            this.onSubtitle(`Boss wounded (${Math.floor(hitEnt.shotgunHits)}/6)! Keep firing!`);
+          }
+        }
+        return;
+      }
+
+      if (hitEnt.isVentLurker) {
+        hitEnt.shotgunHits += 1;
+        if (hitEnt.shotgunHits >= 2) {
+          this.downMutant(hitEnt, weaponItem.id === 'tranq');
+        } else {
+          this.onSubtitle('Hit the Vent Lurker! One more shot to drop it!');
+        }
+        return;
+      }
+
+      if (weaponItem.id === 'tranq') {
+        if (hitEnt.isArmored || hitEnt.isMimic) {
+          hitEnt.state = 'staggered';
+          hitEnt.staggerTimer = 1.5;
+          this.onSubtitle('Darts bounce off! Use the Shotgun!');
+        } else {
+          hitEnt.tranqHits += 1;
+          if (hitEnt.tranqHits >= 2) {
+            this.downMutant(hitEnt, true);
+          } else {
+            this.onSubtitle('One dart landed—hit it once more!');
+          }
+        }
+      } else if (weaponItem.id === 'shotgun' || weaponItem.id === 'aa12') {
+        hitEnt.shotgunHits += 1;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        if (hitEnt.shotgunHits >= needed) {
+          this.downMutant(hitEnt, false);
+        }
+      } else if (weaponItem.id === 'ar') {
+        hitEnt.shotgunHits += 0.5;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        if (hitEnt.shotgunHits >= needed) {
+          this.downMutant(hitEnt, false);
+        }
+      } else if (weaponItem.id === 'flamethrower') {
+        hitEnt.shotgunHits += 0.7;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        if (hitEnt.shotgunHits >= needed) {
+          this.downMutant(hitEnt, false);
+        }
+      }
+    }
+  }
+
+  downMutant(ent, alive) {
+    ent.alive = alive;
+    ent.state = 'downed';
+    ent.mesh.visible = true;
+    ent.mesh.rotation.set(0, 0, 0);
+    ent.mesh.position.y = 0;
+    this.snapToOpenFloor(ent.mesh.position);
+    ent.mesh.scale.set(1, 1, 1);
+
+    // Swap standing sprite to generic crumpled pile on the floor
+    if (ent.thermalAura) ent.thermalAura.visible = false;
+    if (ent.standPlane) {
+      ent.standPlane.rotation.z = 0;
+      ent.standPlane.visible = false;
+    }
+    const pileMat = new THREE.MeshStandardMaterial({
+      map: SPRITE_TEXTURES.downed,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+      roughness: 0.95,
+    });
+    const pile = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), pileMat);
+    pile.rotation.x = -Math.PI / 2;
+    pile.position.y = 0.05;
+    pile.frustumCulled = false;
+    ent.mesh.add(pile);
+
+    ent.interactable.enabled = true;
+    ent.interactable.label = `[E] Bag ${alive ? 'Live' : 'Dead'} ${ent.variant} Specimen`;
+    sound.pickup();
+    if (ent.onDowned) ent.onDowned(ent);
+  }
+
+  getInteractables() {
+    return this.entities.map((e) => e.interactable).filter(Boolean);
+  }
+
+  update(dt, playerPos) {
+    const activeMonsterInside = this.entities.some(
+      (m) => m.kind === 'mutant' && m.state === 'active' && m.mesh.position.z < 6.5 && m.mesh.position.x > -10 && m.mesh.position.x < 8
+    );
+
+    // Trigger witness panic if a monster is inside while a customer is present
+    if (activeMonsterInside) {
+      for (const c of this.entities) {
+        if (c.kind === 'customer' && c.alive && (c.state === 'browsing' || c.state === 'waiting')) {
+          c.state = 'panicking';
+          c.panicFreeze = 0.85;
+          c.waypoints = [
+            new THREE.Vector3(1.3, 0, 4.4),
+            new THREE.Vector3(2.5, 0, 5.2),
+            new THREE.Vector3(2.5, 0, 14.0),
+            new THREE.Vector3(2.5, 0, 24.0),
+            new THREE.Vector3(2.5, 0, 34.0),
+          ];
+          sound.monsterScreech();
+          this.onSubtitle('Customer: "WHAT THE HELL IS THAT?! I\'m calling the cops!" (Chase & Tranq them [1] before they reach the highway!)');
+          if (this.onWitnessPanic) this.onWitnessPanic();
+        }
+      }
+    }
+
+    for (const e of this.entities) {
+      const prevZ = e.prevZ ?? e.mesh.position.z;
+      if (e.kind === 'cleaner') {
+        e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+        if (e.state === 'walking') {
+          this.stepAlongWaypoints(e, 2.6, dt, () => {
+            e.state = 'idle';
+            if (e.onArrived) e.onArrived(e);
+          });
+        } else if (e.state === 'leaving') {
+          this.stepAlongWaypoints(e, 2.7, dt, () => {
+            e.mesh.visible = false;
+            e.state = 'gone';
+          });
+        }
+      } else if (e.kind === 'customer') {
+        if (e.isBillboard && e.state !== 'downed' && e.state !== 'bagged') {
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+        }
+        if (e.state === 'browsing') {
+          if (e.rig) {
+            e.walkCycle = (e.walkCycle || 0) + dt * 7.5;
+            const s = Math.sin(e.walkCycle);
+            e.rig.legL.rotation.x = s * 0.55;
+            e.rig.legR.rotation.x = -s * 0.55;
+            e.rig.armL.rotation.x = -s * 0.42;
+            e.rig.armR.rotation.x = s * 0.42;
+            e.mesh.position.y = Math.abs(s) * 0.035;
+          } else if (e.isBillboard) {
+            e.walkCycle = (e.walkCycle || 0) + dt;
+            const stepped = Math.floor(e.walkCycle * 12) / 12;
+            e.mesh.position.y = Math.abs(Math.sin(stepped * 10)) * 0.045;
+          }
+          this.stepAlongWaypoints(e, 1.9, dt, () => {
+            e.state = 'waiting';
+            e.mesh.position.y = 0;
+            if (!e.isBillboard) e.mesh.lookAt(-0.8, 0, 4.6);
+            sound.serviceBell();
+            if (e.onAtCounter) e.onAtCounter(e);
+          });
+        } else if (e.state === 'waiting') {
+          if (e.rig) {
+            e.rig.legL.rotation.x *= 0.82;
+            e.rig.legR.rotation.x *= 0.82;
+            e.rig.armL.rotation.x *= 0.82;
+            e.rig.armR.rotation.x *= 0.82;
+            e.rig.head.rotation.y = Math.sin(performance.now() * 0.0015) * 0.14;
+          }
+        } else if (e.state === 'panicking') {
+          if (e.panicFreeze && e.panicFreeze > 0) {
+            e.panicFreeze -= dt;
+            if (e.rig) {
+              e.rig.armL.rotation.x = -1.6;
+              e.rig.armR.rotation.x = -1.6;
+            }
+          } else {
+            if (e.rig) {
+              e.walkCycle = (e.walkCycle || 0) + dt * 13;
+              const s = Math.sin(e.walkCycle);
+              e.rig.legL.rotation.x = s * 0.85;
+              e.rig.legR.rotation.x = -s * 0.85;
+              e.rig.armL.rotation.x = -0.9 + s * 0.6;
+              e.rig.armR.rotation.x = -0.9 - s * 0.6;
+              e.mesh.position.y = Math.abs(s) * 0.05;
+            } else if (e.isBillboard) {
+              e.walkCycle = (e.walkCycle || 0) + dt;
+              const stepped = Math.floor(e.walkCycle * 12) / 12;
+              e.mesh.position.y = Math.abs(Math.sin(stepped * 16)) * 0.07;
+            }
+            this.stepAlongWaypoints(e, 2.55, dt, () => {
+              this.onPlayerDeath('A panicked witness escaped and called the authorities!', 'SECRET EXPOSED');
+            });
+            if (e.mesh.position.z >= 33.0) {
+              this.onPlayerDeath('A panicked witness escaped and called the authorities!', 'SECRET EXPOSED');
+              return;
+            }
+          }
+        } else if (e.state === 'leaving') {
+          if (e.rig) {
+            e.walkCycle = (e.walkCycle || 0) + dt * 7.8;
+            const s = Math.sin(e.walkCycle);
+            e.rig.legL.rotation.x = s * 0.55;
+            e.rig.legR.rotation.x = -s * 0.55;
+            e.rig.armL.rotation.x = -s * 0.42;
+            e.rig.armR.rotation.x = s * 0.42;
+            e.mesh.position.y = Math.abs(s) * 0.035;
+          } else if (e.isBillboard) {
+            e.walkCycle = (e.walkCycle || 0) + dt;
+            const stepped = Math.floor(e.walkCycle * 12) / 12;
+            e.mesh.position.y = Math.abs(Math.sin(stepped * 10)) * 0.045;
+          }
+          this.stepAlongWaypoints(e, 2.1, dt, () => {
+            e.mesh.visible = false;
+            e.state = 'gone';
+          });
+        }
+      } else if (e.kind === 'silhouette') {
+        const flatPlayer = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+        const dist = flatPlayer.distanceTo(e.mesh.position);
+        if (e.mode === 'flee') {
+          if (e.state === 'idle' && dist < 14) {
+            e.state = 'fleeing';
+            sound.monsterArrival();
+            this.onSubtitle('Something tall and pitch-black darts away into the desert!');
+          } else if (e.state === 'fleeing') {
+            e.mesh.position.x += 9.5 * dt;
+            e.mesh.position.z += 4.5 * dt;
+            if (e.mesh.position.x > 45) e.mesh.visible = false;
+          }
+        } else if (e.mode === 'charge') {
+          if (playerPos.z < 5.5) {
+            e.mesh.visible = false;
+            e.state = 'gone';
+            continue;
+          }
+          if (e.state !== 'gone') {
+            const dir = flatPlayer.clone().sub(e.mesh.position);
+            e.mesh.lookAt(flatPlayer.x, 0, flatPlayer.z);
+            if (dir.length() > 1.35) {
+              dir.normalize();
+              e.mesh.position.addScaledVector(dir, 5.4 * dt);
+            } else {
+              e.attackCooldown -= dt;
+              if (e.attackCooldown <= 0) {
+                e.attackCooldown = 0.9;
+                sound.playerHit();
+                this.onDamageFlash();
+                const dead = applyDamageToPlayer(35);
+                if (dead) this.onPlayerDeath('Caught by the Black Silhouette in the desert.');
+              }
+            }
+          }
+        }
+      } else if (e.kind === 'trooper') {
+        const cmd = gameState.squadCommand || 'follow';
+        const activeMutant = this.entities.find(
+          (m) => m.kind === 'mutant' && (m.state === 'active' || m.state === 'staggered' || m.state === 'browsing' || m.state === 'waiting') && m.mesh.visible
+        );
+        if (cmd === 'hold') {
+          if (e.rig) {
+            e.rig.legL.rotation.x *= 0.85;
+            e.rig.legR.rotation.x *= 0.85;
+          }
+          if (activeMutant) e.mesh.lookAt(activeMutant.mesh.position.x, 0, activeMutant.mesh.position.z);
+        } else {
+          const targetX = playerPos.x + (e.offsetX || 0);
+          const targetZ = playerPos.z + (e.offsetZ || 0);
+          const dx = targetX - e.mesh.position.x;
+          const dz = targetZ - e.mesh.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.75) {
+            const spd = dist > 5 ? 5.2 : 3.6;
+            this.moveEntityWithCollision(e, (dx / dist) * spd * dt, (dz / dist) * spd * dt, 0.3);
+            e.mesh.lookAt(targetX, 0, targetZ);
+            if (e.rig) {
+              e.walkCycle = (e.walkCycle || 0) + dt * 9;
+              const s = Math.sin(e.walkCycle);
+              e.rig.legL.rotation.x = s * 0.55;
+              e.rig.legR.rotation.x = -s * 0.55;
+              e.rig.armL.rotation.x = -0.7;
+              e.rig.armR.rotation.x = -0.7;
+            }
+          } else if (activeMutant) {
+            e.mesh.lookAt(activeMutant.mesh.position.x, 0, activeMutant.mesh.position.z);
+          }
+        }
+        // Squad gunfire suppression against active mutants
+        if (activeMutant && (cmd === 'suppress' || cmd === 'follow')) {
+          e.fireCooldown -= dt;
+          const mDist = e.mesh.position.distanceTo(activeMutant.mesh.position);
+          if (e.fireCooldown <= 0 && mDist < 22) {
+            e.fireCooldown = cmd === 'suppress' ? 0.65 : 1.15;
+            sound.noise(0.06, 0.14, 1500);
+            if (!activeMutant.isMinotaur && !activeMutant.isFireWeak) {
+              activeMutant.hitFlashTimer = 0.12;
+              if (activeMutant.isBoss) {
+                activeMutant.shotgunHits += 0.22;
+                if (activeMutant.shotgunHits >= 6) this.downMutant(activeMutant, false);
+              } else if (activeMutant.isArmored || activeMutant.isMimic) {
+                activeMutant.shotgunHits += 0.28;
+                if (activeMutant.shotgunHits >= 2) this.downMutant(activeMutant, false);
+              } else {
+                activeMutant.tranqHits += 0.5;
+                if (activeMutant.tranqHits >= 2) this.downMutant(activeMutant, false);
+              }
+            } else if (activeMutant.isFireWeak) {
+              activeMutant.state = 'staggered';
+              activeMutant.staggerTimer = 0.45;
+            }
+          }
+        }
+      } else if (e.kind === 'mutant') {
+        if (e.state === 'browsing') {
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          this.stepAlongWaypoints(e, 1.9, dt, () => {
+            e.state = 'waiting';
+            if (e.onAtCounter) e.onAtCounter(e);
+          });
+          continue;
+        }
+        if (e.state === 'waiting') {
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          continue;
+        }
+
+        if (e.isVentLurker && e.state !== 'downed' && e.state !== 'bagged') {
+          e.animTime = (e.animTime || 0) + dt;
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          const jitter = Math.sin(e.animTime * 18) * 0.06;
+          e.mesh.position.y = 2.32 + jitter;
+          if (e.standPlane) {
+            e.standPlane.material.color.setHex(e.hitFlashTimer > 0 ? 0xff4444 : 0xffffff);
+          }
+          if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
+          continue;
+        }
+
+        if (e.mesh.position.y > 0.01 && e.state !== 'downed' && e.state !== 'bagged') {
+          e.mesh.position.y = Math.max(0, e.mesh.position.y - 6.5 * dt);
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          continue;
+        }
+
+        if (e.state === 'staggered') {
+          e.staggerTimer -= dt;
+          e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          if (e.staggerTimer <= 0) e.state = 'active';
+          continue;
+        }
+
+        if (e.state === 'active') {
+          if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
+          if (e.standPlane) {
+            e.standPlane.material.color.setHex(e.hitFlashTimer > 0 ? 0xff4444 : 0xffffff);
+          }
+          if (e.isMimic && !e.mimicRevealed) {
+            this.revealMimic(e);
+          }
+          if (e.isMinotaur && !e.minotaurAlerted) {
+            e.animTime = (e.animTime || 0) + dt;
+            if (e.waypoints && e.waypoints.length > 0) {
+              this.stepAlongWaypoints(e, 2.2, dt, () => {
+                if (e.patrolLoop) e.waypoints = e.patrolLoop.map((p) => p.clone());
+              });
+            }
+            e.mesh.lookAt(playerPos.x, 0, playerPos.z);
+            continue;
+          }
+          // Anti-stuck watchdog: if snagged on dumpster/counter/shelf for 1.4s, glitch-blink into open store
+          if (e.aiPhase !== 'vanished') {
+            if (!e.lastPos) e.lastPos = e.mesh.position.clone();
+            const movedDist = e.mesh.position.distanceTo(e.lastPos);
+            if (movedDist < 0.25) {
+              e.stuckTimer = (e.stuckTimer || 0) + dt;
+              if (e.stuckTimer >= 1.4) {
+                e.stuckTimer = 0;
+                e.waypoints = [];
+                const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+                const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.2);
+                const pick = candidates.length > 0
+                  ? candidates[Math.floor(Math.random() * candidates.length)]
+                  : AMBUSH_SPOTS[AMBUSH_SPOTS.length - 1];
+                e.mesh.position.set(pick.x, 0, pick.z);
+                e.lastPos.copy(e.mesh.position);
+                sound.glitchBurst();
+              }
+            } else {
+              e.stuckTimer = 0;
+              e.lastPos.copy(e.mesh.position);
+            }
+          }
+
+          if (e.waypoints && e.waypoints.length > 0) {
+            this.stepAlongWaypoints(e, e.speed, dt);
+            e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+            continue;
+          }
+
+          e.animTime = (e.animTime || 0) + dt;
+          e.aiTimer -= dt;
+
+          // Pick target (player or a living customer inside the store)
+          const livingCust = this.entities.find(
+            (c) => c.kind === 'customer' && c.alive && c.state !== 'downed' && c.state !== 'bagged' && c.state !== 'gone' && c.mesh.position.z < 7.0
+          );
+          if (e.targetType === 'customer' && !livingCust) {
+            e.targetType = 'player';
+          }
+
+          const targetObj = (e.targetType === 'customer' && livingCust) ? livingCust : null;
+          const targetPos = targetObj
+            ? new THREE.Vector3(targetObj.mesh.position.x, 0, targetObj.mesh.position.z)
+            : new THREE.Vector3(playerPos.x, 0, playerPos.z);
+
+          const dir = targetPos.clone().sub(e.mesh.position);
+          const dist = dir.length();
+
+          // Transition erratic, unpredictable horror AI phases & dynamic target switching
+          if (e.aiTimer <= 0) {
+            if (livingCust && Math.random() < 0.45) {
+              e.targetType = 'customer';
+            } else {
+              e.targetType = 'player';
+            }
+
+            if (e.aiPhase === 'vanished') {
+              const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+              const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.8);
+              const pick = candidates.length > 0
+                ? candidates[Math.floor(Math.random() * candidates.length)]
+                : AMBUSH_SPOTS[0];
+              e.mesh.position.set(pick.x, 0, pick.z);
+              e.mesh.visible = true;
+              sound.monsterArrival();
+              e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
+              e.aiTimer = 0.65 + Math.random() * 0.45;
+            } else {
+              const r = Math.random();
+              if (dist > 3.2 && r < 0.22) {
+                // Short-range glitch blink-step to flank the player
+                const perp = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
+                const side = Math.random() < 0.5 ? 1 : -1;
+                const blinkDist = 2.6 + Math.random() * 2.2;
+                const nx = Math.max(-3.2, Math.min(7.0, e.mesh.position.x + perp.x * side * blinkDist + (Math.random() - 0.5) * 1.6));
+                const nz = Math.max(-5.2, Math.min(5.2, e.mesh.position.z + perp.z * side * blinkDist + (Math.random() - 0.5) * 1.6));
+                e.mesh.position.set(nx, 0, nz);
+                sound.glitchBurst();
+                e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
+                e.aiTimer = 0.5 + Math.random() * 0.45;
+              } else if (dist > 3.5 && r < 0.36) {
+                e.aiPhase = 'vanished';
+                e.aiTimer = 0.8 + Math.random() * 0.9;
+                e.mesh.visible = false;
+                sound.glitchBurst();
+                continue;
+              } else if (r < 0.58) {
+                e.aiPhase = 'stutter_charge';
+                e.aiTimer = 0.7 + Math.random() * 0.5;
+                sound.monsterScreech();
+              } else if (r < 0.75) {
+                e.aiPhase = 'dash_flank';
+                e.flankDir = Math.random() < 0.5 ? 1 : -1;
+                e.aiTimer = 0.45 + Math.random() * 0.4;
+              } else if (r < 0.88) {
+                e.aiPhase = 'burst';
+                e.aiTimer = 0.5 + Math.random() * 0.45;
+              } else if (r < 0.95) {
+                e.aiPhase = 'pause';
+                e.aiTimer = 0.25 + Math.random() * 0.25;
+              } else {
+                e.aiPhase = 'creep';
+                e.aiTimer = 0.8 + Math.random() * 0.6;
+              }
+            }
+          }
+
+          if (e.aiPhase === 'vanished') continue;
+
+          e.mesh.lookAt(targetPos.x, 0, targetPos.z);
+
+          // 12-FPS jerky PS1 step bobbing, multi-pose flip & erratic sprite twitch
+          const stepped = Math.floor(e.animTime * 12) / 12;
+          const bob = Math.sin(stepped * 16) * 0.06;
+          e.mesh.position.y = Math.max(0, bob);
+          if (e.standPlane) {
+            if (e.aiPhase === 'pause' || e.aiPhase === 'stutter_charge' || e.aiPhase === 'burst') {
+              e.standPlane.rotation.z = (Math.sin(stepped * 47) > 0.3 ? 1 : -1) * 0.09;
+              const flip = (e.aiPhase === 'burst' || e.aiPhase === 'stutter_charge') && Math.sin(stepped * 24) > 0 ? -1 : 1;
+              e.standPlane.scale.x = Math.abs(e.standPlane.scale.x) * flip;
+            } else {
+              e.standPlane.rotation.z = 0;
+              e.standPlane.scale.x = Math.abs(e.standPlane.scale.x);
+            }
+          }
+
+          if (e.aiPhase === 'pause') {
+            e.mesh.scale.set(1 + Math.sin(stepped * 48) * 0.08, 1 - Math.sin(stepped * 48) * 0.05, 1);
+            continue;
+          }
+
+          if (dist > 1.35) {
+            dir.normalize();
+            if (e.aiPhase === 'stutter_charge') {
+              // Stop-motion horror lunge: 0.11s burst, 0.13s dead freeze
+              const cycle = e.animTime % 0.24;
+              if (cycle < 0.11) {
+                e.mesh.position.x += dir.x * 11.5 * dt;
+                e.mesh.position.z += dir.z * 11.5 * dt;
+                e.mesh.scale.set(1.12, 1.08, 1);
+              } else {
+                e.mesh.scale.set(0.95, 1.06, 1);
+              }
+            } else if (e.aiPhase === 'dash_flank') {
+              const fDir = e.flankDir || 1;
+              const perpX = -dir.z * fDir;
+              const perpZ = dir.x * fDir;
+              e.mesh.position.x += (dir.x * 2.4 + perpX * 8.2) * dt;
+              e.mesh.position.z += (dir.z * 2.4 + perpZ * 8.2) * dt;
+              e.mesh.scale.set(1.06, 0.98, 1);
+            } else {
+              const spd = e.aiPhase === 'burst' ? 8.2 : e.aiPhase === 'creep' ? 1.5 : e.speed;
+              const juke = e.aiPhase === 'burst' ? Math.sign(Math.sin(e.animTime * 19)) * 2.8 : 0;
+              const perpX = -dir.z * juke;
+              const perpZ = dir.x * juke;
+              e.mesh.position.x += (dir.x * spd + perpX) * dt;
+              e.mesh.position.z += (dir.z * spd + perpZ) * dt;
+              e.mesh.scale.set(e.aiPhase === 'burst' ? 1.1 : 1, e.aiPhase === 'burst' ? 1.1 : 1, 1);
+            }
+          } else if (targetObj) {
+            // Monster kills customer -> no cash penalty, immediately targets player next
+            targetObj.alive = false;
+            targetObj.state = 'downed';
+            this.snapToOpenFloor(targetObj.mesh.position);
+            targetObj.mesh.rotation.x = -Math.PI / 2;
+            targetObj.mesh.position.y = 0.25;
+            targetObj.interactable.enabled = true;
+            targetObj.interactable.label = '[E] Bag Dead Customer -> Freezer';
+            e.targetType = 'player';
+            e.aiPhase = 'burst';
+            e.aiTimer = 1.0;
+            sound.playerHit();
+            if (this.onMonsterKilledCustomer) this.onMonsterKilledCustomer(targetObj);
+          } else {
+            e.attackCooldown -= dt;
+            if (e.attackCooldown <= 0) {
+              e.attackCooldown = 1.05;
+              e.mesh.scale.set(1.15, 1.15, 1);
+              sound.playerHit();
+              this.onDamageFlash();
+              const dead = applyDamageToPlayer(e.damage);
+              if (dead) this.onPlayerDeath('Killed by an escaped Area 51 specimen.');
+            }
+          }
+        }
+      }
+
+      const curZ = e.mesh.position.z;
+      const curX = e.mesh.position.x;
+      if (e.mesh.visible && curX >= 1.0 && curX <= 4.0) {
+        if ((prevZ > 6.0 && curZ <= 6.0) || (prevZ <= 6.0 && curZ > 6.0)) {
+          sound.doorChime();
+        }
+      }
+      e.prevZ = curZ;
+    }
+  }
+}

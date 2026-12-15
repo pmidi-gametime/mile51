@@ -1,0 +1,1235 @@
+import * as THREE from 'three';
+import { sound } from './audio.js';
+import { addCash, createWeaponItem, gameState, giveItemToFreeSlot } from './state.js';
+
+export class DayDirector {
+  constructor(world, entities, chores, onSubtitle, onDialogue = null, onCleanerCutscene = null) {
+    this.world = world;
+    this.entities = entities;
+    this.chores = chores;
+    this.onSubtitle = onSubtitle;
+    this.onDialogue = onDialogue;
+    this.onCleanerCutscene = onCleanerCutscene;
+    this.elapsed = 0;
+    this.flags = new Set();
+    this.waitingCleanerPickup = false;
+    this.pickupTimer = 0;
+    this.counterCash = 0;
+    this.counterCashLabel = '';
+    this.customerTimer = 14;
+    this.day1CustomersSpawned = 0;
+    this.shiftDoneNotified = false;
+    this.choreHistory = [];
+    this.choreSeq = 1;
+    this.extraChoresRemaining = 0;
+    this.pendingChoreTimers = 0;
+    this.pendingMonsterSpawns = 0;
+    this.deferredChoreCount = 0;
+    this.resumeChoreDelay = 0;
+    this.bathroomUses = 0;
+    this.trashUses = 0;
+  }
+
+  onCustomerUsedBathroom() {
+    this.bathroomUses += 1;
+  }
+
+  onCustomerUsedTrash() {
+    this.trashUses += 1;
+  }
+
+  showBriefing(speaker, title, htmlBody, onContinue = null, altBtn = null) {
+    if (this.onDialogue) {
+      this.onDialogue(speaker, title, htmlBody, onContinue, altBtn);
+    } else {
+      this.onSubtitle(title);
+      if (onContinue) onContinue();
+    }
+  }
+
+  dropCashOnCounter(amount, reason = 'Cleaner Payment') {
+    if (amount <= 0) return;
+    this.counterCash += amount;
+    this.counterCashLabel = reason;
+    if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = true;
+    const cashInt = this.world.interactables.find((i) => i.id === 'cash_stack');
+    if (cashInt) cashInt.label = `[E] Collect $${this.counterCash.toLocaleString()} Cash`;
+    sound.pickup();
+    this.onSubtitle(`Cleaner left $${this.counterCash.toLocaleString()} on the counter! Grab it [E].`);
+  }
+
+  collectCounterCash() {
+    if (this.counterCash <= 0) return;
+    const amt = this.counterCash;
+    addCash(amt, this.counterCashLabel || 'Cleaner Payment');
+    this.counterCash = 0;
+    this.counterCashLabel = '';
+    if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = false;
+    sound.registerBeep();
+    this.onSubtitle(`Collected $${amt.toLocaleString()} from the counter.`);
+  }
+
+  startDay(day) {
+    this.elapsed = 0;
+    this.flags.clear();
+    this.waitingCleanerPickup = false;
+    this.pickupTimer = 0;
+    this.counterCash = 0;
+    this.counterCashLabel = '';
+    this.customerTimer = 14;
+    this.day1CustomersSpawned = 0;
+    this.shiftDoneNotified = false;
+    this.choreHistory = ['restock'];
+    this.choreSeq = 1;
+    this.extraChoresRemaining = day === 1 ? 2 : day === 9 || day >= 15 ? 0 : day === 10 ? 1 : 2;
+    this.pendingChoreTimers = 0;
+    this.pendingMonsterSpawns = 0;
+    this.deferredChoreCount = 0;
+    this.resumeChoreDelay = 0;
+    this.bathroomUses = 0;
+    this.trashUses = 0;
+    if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = false;
+    gameState.clockedIn = false;
+    gameState.cleanerCallsUsedToday = 0;
+    gameState.dayLedger = [];
+    gameState.powerOut = false;
+    gameState.inVehicle = false;
+    this.entities.clear();
+    this.world.meshes.bloodMess.visible = false;
+    this.world.setStorePower(true);
+    this.world.setRain(day === 6);
+    if (this.world.setRestockSpot) this.world.setRestockSpot(0);
+
+    this.world.meshes.wardrobe.visible = day >= 8;
+    this.world.meshes.civic.visible = day >= 9;
+    this.world.meshes.civic.position.set(6.2, 0, 12.5);
+    this.world.meshes.civic.rotation.set(0, 0, 0);
+    this.world.meshes.civicBodyMat.color.setHex(gameState.hasReplacementCar ? 0x2b6e44 : 0x4b5c6b);
+    this.world.meshes.warehouseDrop.visible = day === 9;
+
+    // Never show customer or monster tasks in SHIFT CHECKLIST!
+    if (day === 1) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 1 — WELCOME TO MILE 51',
+        `<p>Another late-night shift out in the New Mexico desert. Keep the store running and serve anyone who walks in.</p>
+        <ul>
+          <li><b>Step 1:</b> Walk behind the counter to the <b>Wall Phone [E]</b> and type your Employee ID (<b>5446</b>) to clock in.</li>
+          <li><b>Step 2:</b> Restock <b>Aisle 1</b> shelves and ring up customers at the Register.</li>
+        </ul>`
+      );
+    } else if (day === 2) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 2 — STAY ALERT',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and keep your <b>Tranq Pistol [1]</b> handy.</p>
+        <p>Complete your store chores, watch the ceiling vents, and serve customers at the Register.</p>`
+      );
+    } else if (day === 3) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 3 — FULL STORE SHIFT',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Expect a busy shift of restocking, cleaning, trash, and late-night customers.</p>`
+      );
+    } else if (day === 4) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 4 — HEAVY CONTAINMENT',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Someone from the facility is pulling up outside.</p>`
+      );
+    } else if (day === 5) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 5 — QUIET SHIFT',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and knock out your chores.</p>`
+      );
+    } else if (day === 6) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 6 — HEAVY RAIN',
+        `<p>Heavy rain is pouring outside tonight. Clock in (ID: <b>5446</b>) and watch every customer closely.</p>`
+      );
+    } else if (day === 7) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 7 — RESEARCH UNLOCK',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>).</p>`
+      );
+    } else if (day === 8) {
+      gameState.surgicalTools = true;
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 8 — ARMORY & TOOLS',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and check the new metal Armory Wardrobe against the NW wall.</p>`
+      );
+    } else if (day === 9) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'warehouse_delivery', label: 'Drive Civic north to Old Warehouse & drop delivery' },
+        { id: 'escape_warehouse', label: 'Escape Warehouse & return to Mile 51' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 9 — SPECIAL DELIVERY',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) to receive your delivery instructions.</p>`
+      );
+    } else if (day === 10) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+        { id: 'trash_1', label: 'Take Trash Bag out to Back Dumpster' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 10 — STAY SHARP',
+        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Something feels off about tonight.</p>`
+      );
+    } else if (day === 11) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 11 — MULTI-THREAT SURGE',
+        `<p>Multiple breaches reported tonight. Keep your <b>Tranq Pistol [1]</b> AND <b>Flamethrower [3]</b> ready.</p>
+        <p>The Armory Wardrobe also now stocks the <b>Security Camera System [C]</b> and <b>Heat-Sensory Visor [V]</b>.</p>`
+      );
+    } else if (day === 12) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 12 — THE QUIET SHIFT',
+        `<p>Should be a calmer shift tonight. Clock in (ID: <b>5446</b>) and knock out your chores.</p>`
+      );
+    } else if (day === 13) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 13 — STEALTH & SURVEILLANCE TEST',
+        `<p>Use your <b>Heat-Sensory Visor [V]</b> or <b>Security Cameras [C]</b> tonight—something is hiding in the <b>ceiling vents</b>, and another Mimic is inbound.</p>
+        <p>You can shoot vent-lurking anomalies directly through the ceiling vents!</p>`
+      );
+    } else if (day === 14) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
+      ]);
+      this.showBriefing(
+        'NIGHT SHIFT BRIEFING',
+        'DAY 14 — OVERNIGHT LOCKDOWN',
+        `<p>Your boss ordered a double overnight lockdown shift. Stay alert through the dark hours.</p>`
+      );
+    } else if (day === 15) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd15_boss', label: 'Follow Cleaner outside & drop the 10-ft Anomaly' },
+      ]);
+      this.showBriefing(
+        'ACT II FINALE',
+        'DAY 15 — DAWN & THE CLEANER\'S LAST STAND',
+        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>5446</b>)—someone is sprinting up to the front door.</p>`
+      );
+    } else if (day === 16) {
+      gameState.hasHeatVisor = true;
+      if (!gameState.ownedWeapons.includes('ar')) {
+        gameState.ownedWeapons.push('ar');
+        giveItemToFreeSlot(createWeaponItem('ar'));
+      }
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd16_hunt', label: 'Lead Strike Squad outside & subdue 3 desert anomalies' },
+      ]);
+      this.showBriefing(
+        'ACT III — FACILITY COMMAND',
+        'DAY 16 — COMMANDING OFFICER',
+        `<p>Welcome to the Facility. You've been promoted to <b>Commanding Officer</b> with a 4-trooper <b>Strike Squad</b> ([Z] Follow, [X] Suppress, [B] Hold) and a complimentary <b>Heat-Sensory Visor [V]</b>.</p>
+        <p>Clock in on the phone to deploy outside and hunt 3 escaped anomalies in the desert perimeter.</p>`
+      );
+    } else if (day === 17) {
+      gameState.hasHeatVisor = true;
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd17_mimics', label: 'Use Heat Visor [V] outside & eliminate 3 Mimics' },
+      ]);
+      this.showBriefing(
+        'FACILITY DEPLOYMENT',
+        'DAY 17 — THE MIMIC NEST',
+        `<p>Multiple skinwalker Mimics are posing as stranded travelers in the desert outside. Toggle your <b>Heat Visor [V]</b> and clear them with your Strike Squad.</p>`
+      );
+    } else if (day === 18) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd18_boss', label: 'Defeat the Perimeter Boss Anomaly' },
+      ]);
+      this.showBriefing(
+        'FACILITY DEPLOYMENT',
+        'DAY 18 — RETURN TO THE STORE PERIMETER',
+        `<p>A massive high-tier anomaly was tracked back to Mile 51. Sweep the perimeter with your Strike Squad—and check the counter for something the original Cleaner left behind.</p>`
+      );
+    } else if (day === 19) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd19_unmask', label: 'Subdue the Unmasked Project Minotaur Specimen' },
+      ]);
+      this.showBriefing(
+        'CONTAINMENT BREACH',
+        'DAY 19 — THE UNMASKED SPECIMEN',
+        `<p>A heavily chained anomaly tore loose its bindings during extraction. Clock in to contain it—listen closely to what it says.</p>`
+      );
+    } else if (day === 20) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd20_files', label: 'Inspect Project Minotaur files (Autopsy Table [E])' },
+        { id: 'generator', label: 'Trigger Containment Override at Desert Generator [E]' },
+      ]);
+      this.showBriefing(
+        'COVERT INFILTRATION',
+        'DAY 20 — RESTRICTED SUB-LEVEL & SABOTAGE',
+        `<p>After what you saw in the van, you're accessing restricted <b>Project Minotaur</b> files at the Autopsy Lab table and triggering a containment override at the Generator.</p>`
+      );
+    } else if (day === 21) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd21_ambush', label: 'Survive the Desert Setup Ambush (4 anomalies)' },
+      ]);
+      this.showBriefing(
+        'THE OFFICIALS\' PLOT',
+        'DAY 21 — SENIOR COMMAND',
+        `<p><i>Croaky Voice:</i> "We have to eliminate him."</p>
+        <p><i>Snake-Like Voice:</i> "But then the other strike members will question why... Hmm... yes... yes, I know what to do with him..."</p>
+        <p><i>(A slithery, evil laugh fades to black as your convoy orders come through.)</i></p>`
+      );
+    } else if (day === 22) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd22_rogue', label: 'Evade anomalies & reach the Armory Wardrobe' },
+      ]);
+      this.showBriefing(
+        'ROGUE AGENT',
+        'DAY 22 — ON THE RUN',
+        `<p>You survived the Day 21 setup alone. Clock in to trigger your rogue run back from the desert edge and scavenge the Armory Wardrobe.</p>`
+      );
+    } else if (day === 23) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd23_holdout', label: 'Survive the 3-wave Last Stand at Mile 51' },
+      ]);
+      this.showBriefing(
+        'LAST STAND',
+        'DAY 23 — CORNERED AT MILE 51',
+        `<p>Facility strike forces and drawn-in anomalies are closing in on the convenience store. Use your <b>Cameras [C]</b>, <b>Heat Visor [V]</b>, and full Armory to hold out!</p>`
+      );
+    } else if (day === 24) {
+      this.chores.setChores([
+        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'd24_sedated', label: 'Walk toward the Front Door before the sedatives take hold' },
+      ]);
+      this.showBriefing(
+        'CAPTURED',
+        'DAY 24 — SENTENCED TO THE LABYRINTH',
+        `<p>Overwhelmed by tactical forces and heavy sedative gas, you're dragged out—not executed, but sentenced to the underground <b>Labyrinth</b> for Project Minotaur.</p>`
+      );
+    } else if (day === 25) {
+      gameState.clockedIn = true;
+      this.chores.setChores([
+        { id: 'd25_escape', label: 'Find the glowing green Labyrinth Exit (Flashlight [F])' },
+      ]);
+      this.showBriefing(
+        'FINALE — THE MAZE',
+        'DAY 25 — PROJECT MINOTAUR',
+        `<p>You hit the stone floor in pitch darkness as heavy doors groan shut behind you.</p>
+        <p>Turn on your <b>Flashlight [F]</b>, watch your <b>Sanity</b> (5-minute window), and reach the glowing green <b>Extraction Gate</b>—something huge is stalking these stone halls...</p>`
+      );
+    }
+  }
+
+  onAnyMutantDowned() {
+    this.chores.addChore('bag_specimen', 'Bag specimen (bag under counter)');
+    this.chores.addChore('call_cleaner', 'Call Cleaner (555-0151)');
+    this.showBriefing(
+      'SPECIMEN CONTAINMENT',
+      'SPECIMEN DOWNED',
+      `<p>You put the anomaly down!</p>
+      <ul>
+        <li>Grab a <b>Specimen Bag</b> from under the counter <b>[E]</b> (uses 1 inventory slot).</li>
+        <li>Walk up to the downed pile on the floor and press <b>[E]</b> to bag it.</li>
+        <li>Store it in the <b>Walk-In Freezer (NW room)</b> or use the Wall Phone to <b>Call Cleaner (555-0151)</b> (1 call per day).</li>
+      </ul>`
+    );
+  }
+
+  onSpecimenBagged() {
+    this.chores.completeChore('bag_specimen');
+  }
+
+  onClockIn() {
+    this.chores.completeChore('clock_in');
+    this.elapsed = 0;
+    this.customerTimer = 10;
+    const d = gameState.day;
+
+    if (d === 1) {
+      this.day1CustomersSpawned = 1;
+      this.onSubtitle('Clocked in. Restock Aisle 1 while customers come through...');
+      setTimeout(() => {
+        if (gameState.day !== 1 || !gameState.clockedIn) return;
+        this.entities.spawnCustomer({
+          name: 'Traveler',
+          shirtColor: 0x4b6e58,
+          onAtCounter: () => this.onSubtitle('Customer: "Just a pack of smokes and a soda, thanks." (Register [E])'),
+        });
+      }, 2000);
+    } else if (d === 2) {
+      this.onSubtitle('Clocked in. Quiet night... too quiet.');
+      setTimeout(() => {
+        if (gameState.day !== 2 || !gameState.clockedIn) return;
+        this.entities.spawnCustomer({
+          name: 'Balding Man',
+          balding: true,
+          shirtColor: 0x7c6a4b,
+          onAtCounter: (cust) => {
+            this.onSubtitle('Customer: "Hey there! Just buying thi—"');
+            this.world.triggerVentDust(0.8, 4.2);
+            sound.ventRattle();
+            this.pendingMonsterSpawns += 1;
+            setTimeout(() => {
+              this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+              if (gameState.day !== 2) return;
+              cust.alive = false;
+              cust.state = 'downed';
+              this.entities.snapToOpenFloor(cust.mesh.position);
+              cust.mesh.rotation.x = -Math.PI / 2;
+              cust.mesh.position.y = 0.25;
+              if (cust.interactable) {
+                cust.interactable.enabled = true;
+                cust.interactable.label = '[E] Bag Dead Customer -> Freezer/Dumpster';
+              }
+              this.world.meshes.bloodMess.visible = true;
+              this.chores.addChore('clean_mess', 'Wipe up blood mess near counter');
+              this.onSubtitle('Something drops from the ceiling vent! Shoot it TWICE with the Tranq Pistol [1]!');
+              this.entities.spawnMutant({
+                variant: 'Standard',
+                entryType: 'vent',
+                x: 0.8,
+                z: 4.2,
+                onDowned: () => this.onAnyMutantDowned(),
+              });
+            }, 1500);
+          },
+        });
+      }, 3000);
+    } else if (d === 4) {
+      this.onSubtitle('Clocked in. The Official is walking up to the front door...');
+      setTimeout(() => {
+        if (gameState.day !== 4 || !gameState.clockedIn) return;
+        this.entities.spawnCleaner(null, (cleaner) => {
+          if (!gameState.ownedWeapons.includes('shotgun')) {
+            gameState.ownedWeapons.push('shotgun');
+          }
+          giveItemToFreeSlot(createWeaponItem('shotgun'));
+          this.showBriefing(
+            'THE OFFICIAL / CLEANER',
+            'ARMORED SPECIMENS & THE WALK-IN FREEZER',
+            `<p>"Tough-skinned experiments broke containment tonight. Your tranquilizer darts will only stagger them for a second."</p>
+            <ul>
+              <li><b>Double-Barrel Shotgun (8 Slugs):</b> Added to your inventory. Use it to put down Armored Mutants (<b>$500</b> dead bounty).</li>
+              <li><b>1 Pickup Call Per Day:</b> I only answer the hotline <b>once per shift</b> (555-0151).</li>
+              <li><b>Walk-In Freezer (NW Room):</b> Bag multiple specimens and store them in the freezer for bulk pickup—just don't let live specimens expire!</li>
+            </ul>`,
+            () => {
+              gameState.freezerUnlocked = true;
+              if (this.world.openFreezerDoor) this.world.openFreezerDoor();
+              this.entities.sendCleanerOut(cleaner, null, true);
+            }
+          );
+        });
+      }, 1500);
+    } else if (d === 6) {
+      this.onSubtitle('Clocked in. Rain is pouring outside...');
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 6 || !gameState.clockedIn) return;
+        this.entities.spawnMimicCustomer((mimic) => {
+          this.showBriefing(
+            'ANOMALY ALERT',
+            'MIMIC CUSTOMERS',
+            `<p>A towering customer just walked up to the counter in pouring rain and said: <i>"Great weather we are having today!"</i></p>
+            <ul>
+              <li>Look closely: they look almost identical to a regular customer, except for their <b>eerie, unnatural pale-yellow eyes</b>.</li>
+              <li><b>Tranquilizers won't stop a Mimic</b>—blast it with the <b>Shotgun</b>!</li>
+              <li><b>Warning:</b> Shooting a real human customer with a lethal weapon still costs <b>-$1,000</b>.</li>
+            </ul>`,
+            () => {
+              setTimeout(() => {
+                if (mimic.state === 'waiting') {
+                  mimic.state = 'active';
+                  sound.monsterArrival();
+                }
+              }, 1600);
+            }
+          );
+        });
+      }, 4000);
+    } else if (d === 7) {
+      this.showBriefing(
+        'THE OFFICIAL / CLEANER',
+        'AUTOPSY LAB & SPECIMEN RESEARCH',
+        `<p>"Dead specimens can always go in the Walk-In Freezer for <b>$500</b>—or you can bring them to the <b>Autopsy Lab (South-West room)</b>."</p>
+        <ul>
+          <li>Place a bagged dead specimen on the metal surgical table to start the <b>Steady-Hand Harvesting Minigame</b>.</li>
+          <li>Extracting research data earns favor and a spin on the <b>Reward Wheel</b> (health/sanity buffs, ammo, armor, bonus cash, or special not-for-sale items).</li>
+        </ul>`
+      );
+    } else if (d === 8) {
+      this.showBriefing(
+        'THE OFFICIAL / CLEANER',
+        'ARMORY WARDROBE & SURGICAL TOOLS',
+        `<p>"I had a heavy metal <b>Armory Wardrobe</b> delivered against your NW wall, along with a set of <b>Surgical Tools</b>."</p>
+        <ul>
+          <li><b>Armory Wardrobe [E]:</b> Spend your cash on ammo, Body Armor (30 hits), Health Pills, Flamethrower, AR Rifle, AA-12 upgrade, or a Replacement Car—and swap owned weapons into your 3 slots.</li>
+          <li><b>Surgical Tools (Slot-Free):</b> Widens your target ring in the Autopsy Lab harvesting minigame.</li>
+        </ul>`
+      );
+    } else if (d === 9) {
+      this.showBriefing(
+        'DELIVERY DISPATCH',
+        'THE OLD WAREHOUSE & HONDA CIVIC',
+        `<p>A late-night delivery order just came in for the <b>Old Warehouse</b> north of the highway.</p>
+        <ul>
+          <li>Walk outside to the beaten-up <b>Honda Civic [E]</b> and drive north using <b>WASD</b> (watch your fuel—it burns gas fast!).</li>
+          <li>Drop off the delivery at the glowing crate, survive whatever comes out of the dark, and floor it back to Mile 51.</li>
+        </ul>`
+      );
+    } else if (d === 10) {
+      if (!gameState.ownedWeapons.includes('flamethrower')) {
+        gameState.ownedWeapons.push('flamethrower');
+        giveItemToFreeSlot(createWeaponItem('flamethrower'));
+        this.showBriefing(
+          'THE OFFICIAL / CLEANER',
+          'SPECIAL DELIVERY: FLAMETHROWER',
+          `<p>"You'll need fire for what's coming next shift. I left a <b>Flamethrower</b> in your gear—don't burn the store down."</p>
+          <p>Stay sharp tonight—the store lights are already flickering...</p>`
+        );
+      } else {
+        this.onSubtitle('Clocked in. Lights are flickering already...');
+      }
+    } else if (d === 11) {
+      this.onSubtitle('Clocked in. Restock Aisle 1—multiple breaches detected!');
+    } else if (d === 12) {
+      this.onSubtitle('Clocked in. Quiet shift tonight...');
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 12 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({
+          variant: 'Standard',
+          entryType: 'front_door',
+          onDowned: () => {
+            this.onAnyMutantDowned();
+            if (!this.flags.has('d12_gift')) {
+              this.flags.add('d12_gift');
+              this.showBriefing(
+                'THE OFFICIAL / CLEANER',
+                'CHOOSE YOUR SURVEILLANCE UPGRADE',
+                `<p>"Tomorrow gets ugly. Pick one free surveillance upgrade from my stash—you can buy the other in the Armory later:"</p>
+                <ul>
+                  <li><b>Security Camera System [C]:</b> Check live feeds of every room &amp; ceiling vent.</li>
+                  <li><b>Heat-Sensory Visor [V]:</b> See thermal signatures straight through walls &amp; vents.</li>
+                </ul>`,
+                () => {
+                  gameState.hasHeatVisor = true;
+                  this.onSubtitle('Equipped Heat-Sensory Visor! Press [V] to toggle.');
+                },
+                {
+                  label: 'CHOOSE CAMERAS [C]',
+                  onClick: () => {
+                    gameState.hasCameras = true;
+                    this.onSubtitle('Installed Security Camera System! Press [C] to open feeds.');
+                  },
+                }
+              );
+            }
+          },
+        });
+      }, 6000);
+    } else if (d === 13) {
+      this.onSubtitle('Clocked in. Check the ceiling vents [V] / [C] and watch the front door!');
+      this.entities.spawnMutant({
+        variant: 'VentLurker',
+        entryType: 'direct',
+        x: 1.0,
+        z: 0.0,
+        onDowned: () => this.onAnyMutantDowned(),
+      });
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 13 || !gameState.clockedIn) return;
+        this.entities.spawnMimicCustomer(() => this.onSubtitle('Customer waiting at Register... check their eyes!'));
+      }, 5000);
+    } else if (d === 14) {
+      this.onSubtitle('Clocked in for the overnight lockdown. Stay sharp.');
+    } else if (d === 15) {
+      this.onSubtitle('The Cleaner bursts in blood-soaked and sprints outside—FOLLOW HIM!');
+      const cleaner = this.entities.spawnCleaner([new THREE.Vector3(2.5, 0, 12.5)], null);
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 15) return;
+        if (cleaner) cleaner.mesh.visible = false;
+        this.entities.spawnMutant({
+          variant: 'Boss',
+          entryType: 'direct',
+          x: 2.5,
+          z: 18.0,
+          onDowned: () => {
+            this.chores.completeChore('d15_boss');
+            this.showBriefing(
+              'THE CLEANER\'S DYING WORDS',
+              'TAKE MY JOB AT THE FACILITY',
+              `<p>The 10-foot anomaly collapses in the gravel. The Cleaner gasps: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
+              <p>Two black-suit agents pull up in a luxury limo and escort you through a dozen electric fences into <b>Act III</b>.</p>`
+            );
+          },
+        });
+      }, 3200);
+    } else if (d === 16) {
+      this.entities.spawnSquad(4);
+      this.onSubtitle('Strike Squad deployed! Head outside and eliminate 3 desert anomalies.');
+      let kills = 0;
+      const onKill = () => {
+        kills += 1;
+        if (kills >= 3) {
+          this.chores.completeChore('d16_hunt');
+          this.onSubtitle('Sector cleared! Head back inside and clock out.');
+        }
+      };
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -5, z: 18, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: 6, z: 22, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 1, z: 26, onDowned: onKill });
+    } else if (d === 17) {
+      this.entities.spawnSquad(4);
+      this.onSubtitle('Toggle Heat Visor [V] outside and eliminate all 3 Mimics!');
+      let kills = 0;
+      const onKill = () => {
+        kills += 1;
+        if (kills >= 3) {
+          this.chores.completeChore('d17_mimics');
+          this.onSubtitle('Mimic Nest cleared! Clock out on the Wall Phone.');
+        }
+      };
+      for (const [mx, mz] of [[-4, 18], [5, 22], [1, 27]]) {
+        const m = this.entities.spawnMutant({ variant: 'Mimic', entryType: 'direct', x: mx, z: mz, onDowned: onKill });
+        m.waypoints = [];
+        m.state = 'active';
+      }
+    } else if (d === 18) {
+      this.entities.spawnSquad(4);
+      this.onSubtitle('Found the Original Cleaner\'s hidden note! A Boss Anomaly is charging!');
+      this.entities.spawnMutant({
+        variant: 'Boss',
+        entryType: 'direct',
+        x: 2.5,
+        z: 20,
+        onDowned: () => {
+          this.chores.completeChore('d18_boss');
+          this.onSubtitle('Perimeter Boss down! Head inside and clock out.');
+        },
+      });
+    } else if (d === 19) {
+      this.onSubtitle('The chained specimen tore loose! It\'s rasping human words: "...don\'t let them..."');
+      this.entities.spawnMutant({
+        variant: 'Boss',
+        entryType: 'front_door',
+        onDowned: () => {
+          this.chores.completeChore('d19_unmask');
+          this.showBriefing(
+            'PROJECT MINOTAUR',
+            'THE TRUTH',
+            `<p>Looking at its torn face, you recognize a former facility Cleaner—forcibly mutated to test how much a human body can withstand.</p>`
+          );
+        },
+      });
+    } else if (d === 20) {
+      this.onSubtitle('Infiltrate the Autopsy Lab [E] for Project Minotaur files, then hit the Desert Generator [E]!');
+      this.world.setStorePower(false);
+      gameState.powerOut = true;
+    } else if (d === 21) {
+      this.entities.spawnSquad(4);
+      this.onSubtitle('IT\'S A TRAP! Anomalies are surrounding your squad from every direction!');
+      let kills = 0;
+      const onKill = () => {
+        kills += 1;
+        if (kills >= 4) {
+          this.chores.completeChore('d21_ambush');
+          this.onSubtitle('Barely survived the setup! Get back to the phone and clock out.');
+        }
+      };
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -6, z: 16, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 7, z: 18, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: 0, z: 25, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: 3, z: 14, onDowned: onKill });
+    } else if (d === 22) {
+      this.onSubtitle('Evade the roaming anomalies and reach the Armory Wardrobe inside Mile 51!');
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 2.5, z: 16, onDowned: () => {} });
+      this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: -3.5, z: 22, onDowned: () => {} });
+    } else if (d === 23) {
+      this.onSubtitle('HOLD OUT! Wave 1 breaching the store—use Cameras [C] & Heat Visor [V]!');
+      let kills = 0;
+      const onKill = () => {
+        kills += 1;
+        if (kills === 2) {
+          this.onSubtitle('WAVE 2 INCOMING!');
+          this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'back_door', onDowned: onKill });
+          this.entities.spawnMutant({ variant: 'VentLurker', entryType: 'direct', x: 1.0, z: 0.0, onDowned: onKill });
+        } else if (kills >= 4) {
+          this.chores.completeChore('d23_holdout');
+          this.onSubtitle('Last Stand survived! Clock out before tactical forces regroup.');
+        }
+      };
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'front_door', onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'aisle_corner', onDowned: onKill });
+    } else if (d === 24) {
+      this.onSubtitle('Sedative gas is flooding the room... stumble toward the front door...');
+    } else {
+      this.onSubtitle('Clocked in. Tackle your chores and watch the store.');
+    }
+  }
+
+  spawnNextRandomChore() {
+    if (this.isIncidentOrCleanupActive()) {
+      this.deferredChoreCount += 1;
+      this.resumeChoreDelay = 2.5;
+      return;
+    }
+    const eligible = ['restock'];
+    if (this.bathroomUses >= 1) eligible.push('bathroom');
+    if (this.trashUses >= 1) eligible.push('trash');
+
+    const n = this.choreHistory.length;
+    const consecBlocked = (n >= 2 && this.choreHistory[n - 1] === this.choreHistory[n - 2])
+      ? this.choreHistory[n - 1]
+      : null;
+    // Never stack 2 active chores of the same type
+    const nonActive = eligible.filter((t) => !this.chores.hasChorePrefix(t));
+    if (nonActive.length === 0) {
+      const dayAtDefer = gameState.day;
+      setTimeout(() => {
+        if (gameState.day === dayAtDefer && gameState.clockedIn) this.spawnNextRandomChore();
+      }, 4000);
+      return;
+    }
+    const filtered = consecBlocked ? nonActive.filter((t) => t !== consecBlocked) : nonActive;
+    const allowed = filtered.length > 0 ? filtered : nonActive;
+    const pick = allowed[Math.floor(Math.random() * allowed.length)];
+    this.choreHistory.push(pick);
+    this.choreSeq += 1;
+
+    if (pick === 'restock') {
+      const aisleIdx = Math.floor(Math.random() * 3);
+      const aisleNum = aisleIdx + 1;
+      this.chores.addChore(`restock_${this.choreSeq}`, `Restock Aisle ${aisleNum} shelves`, aisleIdx);
+      this.showBriefing(
+        'NEW TASK',
+        `RESTOCK AISLE ${aisleNum}`,
+        `<p>Customers cleared out <b>Aisle ${aisleNum}</b>. Head over and restock the highlighted shelf marker <b>[E]</b>.</p>`
+      );
+    } else if (pick === 'bathroom') {
+      this.bathroomUses = 0;
+      this.chores.addChore(`bathroom_${this.choreSeq}`, 'Clean the Bathroom floor');
+      this.showBriefing(
+        'NEW TASK',
+        'CLEAN THE BATHROOM',
+        `<p>Customers left a mess in the <b>Bathroom</b> (north wall). Scrub the floor <b>[E]</b>.</p>`
+      );
+    } else {
+      this.trashUses = 0;
+      this.chores.addChore(`trash_${this.choreSeq}`, 'Take Trash Bag out to Back Dumpster');
+      this.showBriefing(
+        'NEW TASK',
+        'EMPTY BACK ROOM TRASH',
+        `<p>The trash bin is full. Grab the <b>Trash Bag [E]</b> and toss it in the <b>Back Dumpster</b> outside.</p>`
+      );
+    }
+  }
+
+  onChoreActivity(choreId) {
+    if (!gameState.clockedIn) return;
+    const d = gameState.day;
+
+    // Randomized multi-wave store chores (never more than 2 consecutive, 5-15s delay)
+    if (choreId.endsWith('_done') && this.extraChoresRemaining > 0) {
+      this.extraChoresRemaining -= 1;
+      this.pendingChoreTimers += 1;
+      const dayAtComplete = gameState.day;
+      const delay = 5000 + Math.random() * 10000;
+      setTimeout(() => {
+        this.pendingChoreTimers = Math.max(0, this.pendingChoreTimers - 1);
+        if (gameState.day === dayAtComplete && gameState.clockedIn) {
+          this.spawnNextRandomChore();
+        }
+      }, delay);
+    }
+
+    // Distraction-triggered monster & blackout beats (hidden from task list until downed!)
+    if (d === 3 && !this.flags.has('d3_mutant') && (choreId === 'restock_1' || choreId === 'trash_1')) {
+      this.flags.add('d3_mutant');
+      const entry = choreId === 'trash_1' ? 'back_door' : 'aisle_corner';
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 3 || !gameState.clockedIn) return;
+        this.world.meshes.bloodMess.visible = true;
+        this.chores.addChore('clean_mess', 'Wipe up blood mess');
+        this.entities.spawnMutant({
+          variant: 'Standard',
+          entryType: entry,
+          onDowned: () => this.onAnyMutantDowned(),
+        });
+      }, 2400);
+    }
+
+    if (d === 4 && !this.flags.has('d4_wave') && choreId === 'restock_1') {
+      this.flags.add('d4_wave');
+      this.pendingMonsterSpawns += 2;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 4 || !gameState.clockedIn) return;
+        this.world.meshes.bloodMess.visible = true;
+        this.chores.addChore('clean_mess', 'Wipe up blood mess');
+        this.entities.spawnMutant({
+          variant: 'Standard',
+          entryType: 'aisle_corner',
+          onDowned: () => this.onAnyMutantDowned(),
+        });
+      }, 2200);
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 4 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({
+          variant: 'Armored',
+          entryType: 'front_door',
+          onDowned: () => this.onAnyMutantDowned(),
+        });
+      }, 9000);
+    }
+
+    if (d === 5 && !this.flags.has('d5_blackout') && (choreId === 'restock_2' || choreId === 'restock_2_done')) {
+      this.flags.add('d5_blackout');
+      setTimeout(() => {
+        if (gameState.day !== 5 || !gameState.clockedIn) return;
+        gameState.powerOut = true;
+        this.world.setStorePower(false);
+        sound.glitchBurst();
+        this.chores.addChore('generator', 'Follow desert poles & restart Generator');
+        this.entities.spawnSilhouette('flee', 2.5, 54);
+        this.showBriefing(
+          'POWER OUTAGE',
+          'THE BLACKOUT',
+          `<p>The lights just died across the entire store—leaving you in pitch darkness.</p>
+          <ul>
+            <li>Press <b>[F]</b> to turn on your built-in Flashlight.</li>
+            <li>Head out the Front Door and follow the <b>lit desert utility poles</b> south to the <b>Desert Generator</b> to restore power.</li>
+          </ul>`
+        );
+      }, 1800);
+    }
+
+    if (d === 7 && !this.flags.has('d7_armored') && choreId === 'restock_1') {
+      this.flags.add('d7_armored');
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 7 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({
+          variant: 'Armored',
+          entryType: 'front_door',
+          onDowned: () => this.onAnyMutantDowned(),
+        });
+      }, 2500);
+    }
+
+    if (d === 8 && !this.flags.has('d8_wave') && choreId === 'restock_1') {
+      this.flags.add('d8_wave');
+      this.pendingMonsterSpawns += 2;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 8 || !gameState.clockedIn) {
+          this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+          return;
+        }
+        this.entities.spawnMutant({
+          variant: 'Standard',
+          entryType: 'aisle_corner',
+          onDowned: () => this.onAnyMutantDowned(),
+        });
+        setTimeout(() => {
+          this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+          if (gameState.day === 8) {
+            this.entities.spawnMutant({
+              variant: 'Armored',
+              entryType: 'front_door',
+              onDowned: () => this.onAnyMutantDowned(),
+            });
+          }
+        }, 6000);
+      }, 2200);
+    }
+
+    if (d === 11 && !this.flags.has('d11_surge') && choreId === 'restock_1') {
+      this.flags.add('d11_surge');
+      this.pendingMonsterSpawns += 2;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 11 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({ variant: 'Standard', entryType: 'aisle_corner', onDowned: () => this.onAnyMutantDowned() });
+        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'front_door', onDowned: () => this.onAnyMutantDowned() });
+      }, 2200);
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 11 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'back_door', onDowned: () => this.onAnyMutantDowned() });
+      }, 8500);
+    }
+
+    if (d === 14 && !this.flags.has('d14_ambush') && choreId === 'restock_1') {
+      this.flags.add('d14_ambush');
+      this.pendingMonsterSpawns += 1;
+      setTimeout(() => {
+        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+        if (gameState.day !== 14 || !gameState.clockedIn) return;
+        this.entities.spawnMutant({ variant: 'Armored', entryType: 'back_door', onDowned: () => this.onAnyMutantDowned() });
+      }, 4500);
+    }
+
+    if (d === 10 && !this.flags.has('d10_blackout') && choreId === 'restock_1') {
+      this.flags.add('d10_blackout');
+      setTimeout(() => {
+        if (gameState.day !== 10 || !gameState.clockedIn) return;
+        gameState.powerOut = true;
+        this.world.setStorePower(false);
+        sound.glitchBurst();
+        this.chores.addChore('generator', 'Restart Desert Generator & survive return');
+        this.onSubtitle('Power outage again! Turn on your Flashlight [F] and head to the Desert Generator.');
+      }, 2000);
+    }
+  }
+
+  onGeneratorInteract() {
+    if (!gameState.powerOut) {
+      this.onSubtitle('Desert Generator is humming normally.');
+      return;
+    }
+    gameState.powerOut = false;
+    this.world.setStorePower(true);
+    sound.pickup();
+    this.chores.completeChore('generator');
+
+    if (gameState.day === 10 && !this.flags.has('d10_ambush')) {
+      this.flags.add('d10_ambush');
+      this.onSubtitle('Power restored! Wait—the Black Silhouette is charging straight at you! SPRINT BACK INSIDE!');
+      sound.monsterArrival();
+      this.entities.spawnSilhouette('charge', 2.5, 34);
+    } else {
+      this.onSubtitle('Generator restarted! Head back inside Mile 51 and clock out.');
+    }
+  }
+
+  onWarehouseDropInteract() {
+    if (gameState.day !== 9 || this.flags.has('d9_delivered')) return;
+    this.flags.add('d9_delivered');
+    sound.pickup();
+    this.chores.completeChore('warehouse_delivery');
+    this.onSubtitle('Delivery dropped! Something is coming out of the warehouse—GET BACK TO THE CIVIC AND DRIVE SOUTH!');
+    const m = this.entities.spawnMutant({
+      variant: 'Armored',
+      entryType: 'aisle_corner',
+      onDowned: () => this.onAnyMutantDowned(),
+    });
+    if (m) {
+      m.mesh.position.set(1.5, 0, -56);
+      m.waypoints = [];
+    }
+  }
+
+  onWitnessPanic() {
+    // Organic customers don't have checklist chores, just alert player
+  }
+
+  onMonsterKilledCustomer() {
+    this.world.meshes.bloodMess.visible = true;
+    this.chores.addChore('clean_mess', 'Wipe up blood mess');
+    this.onSubtitle('The mutant killed the customer and is coming for YOU! Bag the body into the Freezer and clean up.');
+  }
+
+  onCustomerKilled() {
+    // Lethal penalty already applied in entities.js
+  }
+
+  onRegisterInteract() {
+    const waitingCust = this.entities.entities.find((e) => e.kind === 'customer' && e.state === 'waiting');
+    if (!waitingCust) {
+      this.onSubtitle('No customer waiting at the register.');
+      return;
+    }
+    sound.registerBeep();
+    this.entities.sendCustomerOut(waitingCust);
+    this.onSubtitle('Checked out customer.');
+
+    if (gameState.day === 1 && !this.flags.has('d1_cleaner')) {
+      this.flags.add('d1_cleaner');
+      setTimeout(() => {
+        const cleaner = this.entities.spawnCleaner(null, null);
+        const presentOffer = () => {
+          this.dropCashOnCounter(1500, 'Cleaner Signing Bonus');
+          if (!gameState.ownedWeapons.includes('tranq')) gameState.ownedWeapons.push('tranq');
+          giveItemToFreeSlot(createWeaponItem('tranq'));
+          this.showBriefing(
+            'THE OFFICIAL / CLEANER',
+            'AN UNUSUAL OFFER',
+            `<p>"I need your help... no, <b>your country</b> needs your help. We have reason to believe there are some strange things wandering out of the desert at night—escaped experiments from a few miles up the road."</p>
+            <p>"If you see any strange specimens in here, I want you to use this <b>tranquilizer gun</b> to put them down, stuff them into a bag from under your counter, put them in your <b>walk-in freezer</b>, and give me a call at <b>555-0151</b>."</p>
+            <p>"I'll pay you <b>$1,500</b> for every live specimen and <b>$500</b> if you have to put one down for good—on top of your $100 store shift. I only answer one call a night, so use that freezer. Here's <b>$1,500</b> on the counter to get you started."</p>
+            <p><i>(Tip: If a customer spots a monster, hit them with 1 Tranq Dart before they escape so they don't expose the secret! Never shoot a real human with lethal weapons, or it's -$1,000.)</i></p>`,
+            () => {
+              gameState.freezerUnlocked = true;
+              if (this.world.openFreezerDoor) this.world.openFreezerDoor();
+              this.entities.sendCleanerOut(cleaner, null, true);
+            }
+          );
+        };
+        if (this.onCleanerCutscene) {
+          this.onCleanerCutscene(cleaner, presentOffer);
+        } else {
+          presentOffer();
+        }
+      }, 1500);
+    }
+  }
+
+  onCallCleaner() {
+    if (gameState.cleanerCallsUsedToday >= 1) {
+      this.onSubtitle('No answer—the Cleaner only answers 1 pickup call per day!');
+      return false;
+    }
+    gameState.cleanerCallsUsedToday += 1;
+    sound.phoneRing();
+    this.onSubtitle('Phone: *One ring* — "Yes?" *Click.* (Official arriving in ~15 seconds)');
+    this.waitingCleanerPickup = true;
+    this.pickupTimer = 15;
+    return true;
+  }
+
+  processCleanerPickup() {
+    const freezerPath = [
+      new THREE.Vector3(2.5, 0, 5.0),
+      new THREE.Vector3(0.8, 0, -3.5),
+      new THREE.Vector3(-4.0, 0, -3.5),
+      new THREE.Vector3(-6.4, 0, -3.5),
+    ];
+
+    this.entities.spawnCleaner(freezerPath, (cleaner) => {
+      let total = 0;
+      let count = 0;
+
+      for (let i = 0; i < gameState.slots.length; i++) {
+        const s = gameState.slots[i];
+        if (s && s.id === 'bagged_specimen') {
+          total += s.value;
+          gameState.slots[i] = null;
+          count++;
+        }
+      }
+
+      for (const f of gameState.freezerSpecimens) {
+        if (f.isWitness) count++;
+        else {
+          total += f.alive ? 1500 : 500;
+          count++;
+        }
+      }
+      gameState.freezerSpecimens = [];
+
+      for (const e of this.entities.entities) {
+        if (e.kind === 'mutant' && e.state === 'downed') {
+          total += e.alive ? 1500 : 500;
+          e.state = 'bagged';
+          e.mesh.visible = false;
+          if (e.interactable) e.interactable.enabled = false;
+          count++;
+        } else if (e.kind === 'customer' && e.state === 'downed') {
+          e.state = 'bagged';
+          e.mesh.visible = false;
+          if (e.interactable) e.interactable.enabled = false;
+          count++;
+        }
+      }
+
+      this.chores.completeChore('bag_specimen');
+      this.chores.completeChore('call_cleaner');
+      if (count > 0) {
+        if (cleaner.carriedBag) cleaner.carriedBag.visible = true;
+        this.onSubtitle(`Official: "Got ${count} specimen(s). I'll drop $${total.toLocaleString()} on your counter on my way out."`);
+        setTimeout(() => this.entities.sendCleanerOut(cleaner, () => this.dropCashOnCounter(total, `Cleaner Specimen Pickup (${count})`)), 1800);
+      } else {
+        this.onSubtitle('Official: "Freezer is empty? Don\'t waste my call."');
+        setTimeout(() => this.entities.sendCleanerOut(cleaner), 1800);
+      }
+    });
+  }
+
+  hasActiveThreat() {
+    return this.entities.entities.some(
+      (e) => e.kind === 'mutant' && (e.state === 'active' || e.state === 'staggered' || e.state === 'browsing' || e.state === 'waiting')
+    );
+  }
+
+  isIncidentOrCleanupActive() {
+    if (this.pendingMonsterSpawns > 0 || this.hasActiveThreat() || gameState.powerOut) return true;
+    const hasUnbaggedBody = this.entities.entities.some(
+      (e) => (e.kind === 'mutant' || e.kind === 'customer') && e.state === 'downed'
+    );
+    if (hasUnbaggedBody) return true;
+    return gameState.slots.some((s) => s && s.id === 'bagged_specimen');
+  }
+
+  update(dt, playerPos) {
+    if (this.waitingCleanerPickup) {
+      this.pickupTimer -= dt;
+      if (this.pickupTimer <= 0) {
+        this.waitingCleanerPickup = false;
+        this.processCleanerPickup();
+      }
+    }
+
+    if (gameState.clockedIn && this.deferredChoreCount > 0) {
+      if (this.isIncidentOrCleanupActive()) {
+        this.resumeChoreDelay = 2.5;
+      } else {
+        this.resumeChoreDelay -= dt;
+        if (this.resumeChoreDelay <= 0) {
+          this.deferredChoreCount -= 1;
+          this.resumeChoreDelay = 4.0;
+          this.spawnNextRandomChore();
+        }
+      }
+    }
+
+    const day1Ready = gameState.day !== 1 || (this.flags.has('d1_cleaner') && this.day1CustomersSpawned >= 4);
+    const readyToEndDay =
+      gameState.clockedIn &&
+      gameState.day !== 25 &&
+      day1Ready &&
+      this.extraChoresRemaining === 0 &&
+      this.pendingChoreTimers === 0 &&
+      this.deferredChoreCount === 0 &&
+      this.chores.allChoresDone() &&
+      !this.hasActiveThreat() &&
+      !this.waitingCleanerPickup &&
+      this.counterCash <= 0;
+
+    // Multiple organic customers throughout the shift (Act I & II store days only)
+    if (gameState.clockedIn && !readyToEndDay && !gameState.powerOut && gameState.day !== 9 && gameState.day < 15) {
+      const canSpawnMoreDay1 = gameState.day === 1 ? this.day1CustomersSpawned < 5 : true;
+      if (canSpawnMoreDay1 && gameState.day >= 1) {
+        this.customerTimer -= dt;
+        if (this.customerTimer <= 0) {
+          this.customerTimer = gameState.day === 1 ? (14 + Math.random() * 6) : (20 + Math.random() * 12);
+          const activeCusts = this.entities.entities.filter((e) => e.kind === 'customer' && e.alive && e.state !== 'gone').length;
+          if (activeCusts < 1) {
+            if (gameState.day === 1) this.day1CustomersSpawned += 1;
+            const colors = [0x4b6e58, 0x803e38, 0x3b4d7a, 0x7c6a4b];
+            this.entities.spawnCustomer({
+              shirtColor: colors[Math.floor(Math.random() * colors.length)],
+              onAtCounter: () => this.onSubtitle('Customer waiting at the Register [E].'),
+            });
+          }
+        }
+      }
+    }
+
+    const hasCustomersInStore = this.entities.entities.some(
+      (e) => e.kind === 'customer' && e.alive && e.state !== 'gone' && e.state !== 'downed' && e.state !== 'bagged'
+    );
+
+    // Big popup when all shift chores, threats, AND remaining customers are done
+    if (readyToEndDay && !hasCustomersInStore && !this.shiftDoneNotified) {
+      this.shiftDoneNotified = true;
+      this.showBriefing(
+        'SHIFT COMPLETE',
+        'WORK SHIFT DONE — YOU CAN CLOCK OUT',
+        `<p>All tasks for <b>Day ${gameState.day}</b> are complete and the store is clear!</p>
+        <p>Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>5446</b>) to <b>Clock Out</b> and wrap up the night.</p>`
+      );
+    }
+
+    // Day 9 escape check
+    if (gameState.day === 9 && this.flags.has('d9_delivered') && !this.flags.has('d9_escaped')) {
+      if (playerPos && playerPos.z > 5) {
+        this.flags.add('d9_escaped');
+        this.chores.completeChore('escape_warehouse');
+        this.onSubtitle('Made it back to Mile 51! Park/exit the Civic [E] and clock out.');
+      }
+    }
+
+    for (const f of gameState.freezerSpecimens) {
+      if (f.alive) {
+        f.decayLeft -= dt;
+        if (f.decayLeft <= 0) {
+          f.decayLeft = 0;
+          f.alive = false;
+          if (f.isWitness) {
+            addCash(-1000, 'Witness Froze to Death in Freezer');
+            this.onSubtitle('The witness froze to death in the freezer! -$1,000 Cleaner disposal fee!');
+          } else {
+            this.onSubtitle(`Warning: ${f.variant} specimen expired in the freezer! Value dropped to $500.`);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < this.world.meshes.freezerVisuals.length; i++) {
+      this.world.meshes.freezerVisuals[i].visible = i < gameState.freezerSpecimens.length;
+    }
+  }
+}
