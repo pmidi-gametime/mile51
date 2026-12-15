@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js';
 import { DayDirector } from './days.js?v=4';
-import { EntityManager } from './entities.js?v=10';
+import { EntityManager } from './entities.js?v=11';
 import { PlayerController } from './player.js?v=7';
 import {
   addCash,

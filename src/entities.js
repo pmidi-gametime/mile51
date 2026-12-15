@@ -940,18 +940,29 @@ export class EntityManager {
           e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
         }
         if (e.state === 'browsing') {
-          if (e.rig) {
-            e.walkCycle = (e.walkCycle || 0) + dt * 7.5;
-            const s = Math.sin(e.walkCycle);
-            e.rig.legL.rotation.x = s * 0.55;
-            e.rig.legR.rotation.x = -s * 0.55;
-            e.rig.armL.rotation.x = -s * 0.42;
-            e.rig.armR.rotation.x = s * 0.42;
-            e.mesh.position.y = Math.abs(s) * 0.035;
-          } else if (e.isBillboard) {
-            e.walkCycle = (e.walkCycle || 0) + dt;
-            const stepped = Math.floor(e.walkCycle * 12) / 12;
-            e.mesh.position.y = Math.abs(Math.sin(stepped * 10)) * 0.045;
+          const isPaused = e.waypoints && e.waypoints[0] && e.waypoints[0].pause > 0;
+          if (!isPaused) {
+            if (e.rig) {
+              e.walkCycle = (e.walkCycle || 0) + dt * 7.5;
+              const s = Math.sin(e.walkCycle);
+              e.rig.legL.rotation.x = s * 0.55;
+              e.rig.legR.rotation.x = -s * 0.55;
+              e.rig.armL.rotation.x = -s * 0.42;
+              e.rig.armR.rotation.x = s * 0.42;
+              e.mesh.position.y = Math.abs(s) * 0.035;
+            } else if (e.isBillboard) {
+              e.walkCycle = (e.walkCycle || 0) + dt;
+              const stepped = Math.floor(e.walkCycle * 12) / 12;
+              e.mesh.position.y = Math.abs(Math.sin(stepped * 10)) * 0.045;
+            }
+          } else {
+            e.mesh.position.y = 0;
+            if (e.rig) {
+              e.rig.legL.rotation.x *= 0.82;
+              e.rig.legR.rotation.x *= 0.82;
+              e.rig.armL.rotation.x *= 0.82;
+              e.rig.armR.rotation.x *= 0.82;
+            }
           }
           this.stepAlongWaypoints(e, 1.9, dt, () => {
             e.state = 'waiting';
@@ -961,6 +972,7 @@ export class EntityManager {
             if (e.onAtCounter) e.onAtCounter(e);
           });
         } else if (e.state === 'waiting') {
+          e.mesh.position.y = 0;
           if (e.rig) {
             e.rig.legL.rotation.x *= 0.82;
             e.rig.legR.rotation.x *= 0.82;
