@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
-import { loadSpriteTexture } from './textures.js?v=10';
+import { loadSpriteTexture } from './textures.js?v=11';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -19,10 +19,6 @@ const SPRITE_TEXTURES = {
   customerTrucker: loadSpriteTexture('assets/sprites/customer_trucker.png'),
   customerBalding: loadSpriteTexture('assets/sprites/customer_balding.png'),
   customerJacket: loadSpriteTexture('assets/sprites/customer_jacket.png'),
-  customerTruckerBack: loadSpriteTexture('assets/sprites/customer_trucker.png', { backView: true }),
-  customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png', { backView: true }),
-  customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png', { backView: true }),
-  cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png', { backView: true }),
 };
 
 const AMBUSH_SPOTS = [
@@ -366,7 +362,7 @@ export class EntityManager {
       isBillboard: true,
       standPlane: plane,
       frontTex: SPRITE_TEXTURES.cleaner,
-      backTex: SPRITE_TEXTURES.cleanerBack,
+      backTex: null,
       facingX: 0,
       facingZ: -1,
       mesh: group,
@@ -463,17 +459,16 @@ export class EntityManager {
     let backTex = null;
 
     if (USE_CUSTOMER_SPRITES) {
-      const pairs = [
-        [SPRITE_TEXTURES.customerTrucker, SPRITE_TEXTURES.customerTruckerBack],
-        [SPRITE_TEXTURES.customerJacket, SPRITE_TEXTURES.customerJacketBack],
-        [SPRITE_TEXTURES.customerBalding, SPRITE_TEXTURES.customerBaldingBack],
+      const pool = [
+        SPRITE_TEXTURES.customerTrucker,
+        SPRITE_TEXTURES.customerJacket,
+        SPRITE_TEXTURES.customerBalding,
       ];
-      const chosen = balding
-        ? pairs[2]
-        : pairs[Math.floor(Math.random() * pairs.length)];
-      frontTex = chosen[0];
-      backTex = chosen[1];
-      const bb = makeBillboardGroup(frontTex, 1.55, 1.95);
+      frontTex = balding
+        ? SPRITE_TEXTURES.customerBalding
+        : pool[Math.floor(Math.random() * pool.length)];
+      backTex = null;
+      const bb = makeBillboardGroup(frontTex, 1.98, 1.98);
       mesh = bb.group;
       standPlane = bb.plane;
       isBillboard = true;
@@ -535,7 +530,7 @@ export class EntityManager {
   }
 
   spawnPeekMonster(x = 4.6, z = -3.45, onFinished = null) {
-    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.standard, 2.25, 2.55);
+    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.standard, 2.55, 2.55);
     group.position.set(x, -0.9, z);
     this.scene.add(group);
     const ent = {
@@ -560,8 +555,8 @@ export class EntityManager {
       alphaTest: 0.25,
       side: THREE.DoubleSide,
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 2.95), mat);
-    plane.position.y = 1.475;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 2.85), mat);
+    plane.position.y = 1.425;
     plane.frustumCulled = false;
     group.add(plane);
     group.position.set(x, 0, z);
@@ -580,7 +575,7 @@ export class EntityManager {
   }
 
   spawnMimicCustomer(onAtCounter) {
-    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.mimicDisguise, 1.58, 1.98);
+    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.mimicDisguise, 2.02, 2.02);
     group.position.set(2.5, 0, 12.0);
     this.scene.add(group);
     const ent = {
@@ -628,18 +623,18 @@ export class EntityManager {
     const isMinotaur = variant === 'Minotaur';
 
     let tex = SPRITE_TEXTURES.standard;
-    let w = 2.25;
+    let w = 2.55;
     let h = 2.55;
     if (isArmored) {
       tex = SPRITE_TEXTURES.armored;
-      w = 2.45;
-      h = 2.7;
+      w = 2.70;
+      h = 2.70;
     } else if (isFireWeak) {
       tex = SPRITE_TEXTURES.flame;
     } else if (isBoss) {
       tex = SPRITE_TEXTURES.minotaur;
-      w = 2.75;
-      h = isMinotaur ? 3.25 : 3.05;
+      w = 3.15;
+      h = 3.15;
     }
 
     const { group, plane } = makeBillboardGroup(tex, w, h);

@@ -330,8 +330,8 @@ export function loadSpriteTexture(url, opts = {}) {
     // Despill magenta fringe on remaining edge pixels if source had magenta key
     if (isMagentaBg) {
       for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] > 0 && d[i] > d[i + 1] + 25 && d[i + 2] > d[i + 1] + 25) {
-          const avg = Math.min(d[i], d[i + 2], d[i + 1] + 12);
+        if (d[i + 3] > 0 && d[i] > d[i + 1] + 14 && d[i + 2] > d[i + 1] + 14) {
+          const avg = Math.min(d[i], d[i + 2], d[i + 1] + 8);
           d[i] = avg;
           d[i + 2] = avg;
         }
@@ -388,57 +388,6 @@ export function loadSpriteTexture(url, opts = {}) {
           d[i] = Math.min(255, Math.round(d[i] * tr));
           d[i + 1] = Math.min(255, Math.round(d[i + 1] * tg));
           d[i + 2] = Math.min(255, Math.round(d[i + 2] * tb));
-        }
-      }
-    }
-
-    if (opts.backView) {
-      // Mirror horizontally & fill head with natural shaded hair + smoothly blend jacket back
-      const headMaxY = Math.round(dy + dh * 0.215);
-      const torsoMaxY = Math.round(dy + dh * 0.56);
-      const midX0 = Math.round(dx + dw * 0.40);
-      const midX1 = Math.round(dx + dw * 0.60);
-      const patchOriginX = Math.round(dx + dw * 0.28);
-      const patchW = Math.max(4, Math.round(dw * 0.12));
-
-      const copy = new Uint8ClampedArray(d);
-      for (let y = 0; y < SIZE; y++) {
-        for (let x = 0; x < SIZE; x++) {
-          const dst = (y * SIZE + x) * 4;
-          const src = (y * SIZE + (SIZE - 1 - x)) * 4;
-          d[dst] = copy[src];
-          d[dst + 1] = copy[src + 1];
-          d[dst + 2] = copy[src + 2];
-          d[dst + 3] = copy[src + 3];
-        }
-      }
-      const mirrored = new Uint8ClampedArray(d);
-      for (let y = dy; y < dy + dh; y++) {
-        for (let x = dx; x < dx + dw; x++) {
-          const i = (y * SIZE + x) * 4;
-          if (d[i + 3] === 0) continue;
-          if (y < headMaxY) {
-            // Smooth, evenly lit back-of-head hair gradient (no ghost eyes or black cutout)
-            const headT = (y - dy) / Math.max(1, headMaxY - dy);
-            const strand = ((x * 7 + y * 3) % 5) * 3;
-            const crownShade = 1.15 - headT * 0.42;
-            d[i] = Math.min(255, Math.round((78 + strand) * crownShade));
-            d[i + 1] = Math.min(255, Math.round((62 + strand) * crownShade));
-            d[i + 2] = Math.min(255, Math.round((48 + strand) * crownShade));
-          } else if (y < torsoMaxY && x >= midX0 && x <= midX1) {
-            const srcX = patchOriginX + ((x - midX0) % patchW);
-            const sIdx = (y * SIZE + srcX) * 4;
-            if (mirrored[sIdx + 3] > 0) {
-              const edgeDist = Math.min(x - midX0, midX1 - x);
-              const w = Math.min(1, edgeDist / 4);
-              d[i] = Math.round(mirrored[i] * (1 - w) + mirrored[sIdx] * w);
-              d[i + 1] = Math.round(mirrored[i + 1] * (1 - w) + mirrored[sIdx + 1] * w);
-              d[i + 2] = Math.round(mirrored[i + 2] * (1 - w) + mirrored[sIdx + 2] * w);
-            }
-          }
-          d[i] = Math.round(d[i] * 0.90);
-          d[i + 1] = Math.round(d[i + 1] * 0.90);
-          d[i + 2] = Math.round(d[i + 2] * 0.90);
         }
       }
     }
