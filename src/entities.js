@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
-import { loadSpriteTexture } from './textures.js?v=6';
+import { COUNTER_ITEM_TYPES } from './props.js';
+import { loadSpriteTexture } from './textures.js?v=8';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -12,11 +13,16 @@ const SPRITE_TEXTURES = {
   mimicDisguise: loadSpriteTexture('assets/sprites/customer_balding.png', { mimicEyes: true }),
   flame: loadSpriteTexture('assets/sprites/standard_mutant.png', { tint: [1.4, 0.72, 0.35] }),
   minotaur: loadSpriteTexture('assets/sprites/armored_mutant.png', { tint: [0.88, 0.65, 0.65] }),
+  silhouette: loadSpriteTexture('assets/sprites/standard_mutant.png', { silhouetteBlack: true }),
   cleaner: loadSpriteTexture('assets/sprites/cleaner.png'),
   downed: loadSpriteTexture('assets/sprites/downed_pile.png'),
   customerTrucker: loadSpriteTexture('assets/sprites/customer_trucker.png'),
   customerBalding: loadSpriteTexture('assets/sprites/customer_balding.png'),
   customerJacket: loadSpriteTexture('assets/sprites/customer_jacket.png'),
+  customerTruckerBack: loadSpriteTexture('assets/sprites/customer_trucker.png', { backView: true }),
+  customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png', { backView: true }),
+  customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png', { backView: true }),
+  cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png', { backView: true }),
 };
 
 const AMBUSH_SPOTS = [
@@ -308,12 +314,29 @@ export class EntityManager {
     dir.y = 0;
     if (dir.length() > 0.3) {
       dir.normalize();
+      ent.facingX = dir.x;
+      ent.facingZ = dir.z;
       const bypassCollision = ent.kind === 'mutant' && ent.state === 'active';
       if (bypassCollision) {
         ent.mesh.position.x += dir.x * speed * dt;
         ent.mesh.position.z += dir.z * speed * dt;
       } else {
-        this.moveEntityWithCollision(ent, dir.x * speed * dt, dir.z * speed * dt, 0.3);
+        const moved = this.moveEntityWithCollision(ent, dir.x * speed * dt, dir.z * speed * dt, 0.28);
+        if (!moved) {
+          ent.wpStuckTimer = (ent.wpStuckTimer || 0) + dt;
+          // Slide toward open central spine (x = 1.1) or advance past snagged waypoint
+          const spineDir = ent.mesh.position.x > 1.1 ? -1 : 1;
+          this.moveEntityWithCollision(ent, spineDir * speed * 0.7 * dt, 0, 0.26);
+          if (ent.wpStuckTimer > 0.9) {
+            ent.wpStuckTimer = 0;
+            if (wp.onReach) wp.onReach();
+            ent.waypoints.shift();
+            if (ent.waypoints.length === 0 && onDone) onDone();
+            return;
+          }
+        } else {
+          ent.wpStuckTimer = 0;
+        }
       }
       if (!ent.isBillboard) {
         ent.mesh.lookAt(target.x, ent.mesh.position.y, target.z);
@@ -326,7 +349,7 @@ export class EntityManager {
   }
 
   spawnCleaner(waypoints, onArrived) {
-    const { group } = makeBillboardGroup(SPRITE_TEXTURES.cleaner, 2.25, 2.25);
+    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.cleaner, 2.25, 2.25);
     const carriedBag = new THREE.Mesh(
       new THREE.BoxGeometry(0.45, 0.5, 0.3),
       new THREE.MeshStandardMaterial({ color: 0x263f4d, roughness: 0.8 })
@@ -341,6 +364,11 @@ export class EntityManager {
       id: `cleaner_${Date.now()}`,
       kind: 'cleaner',
       isBillboard: true,
+      standPlane: plane,
+      frontTex: SPRITE_TEXTURES.cleaner,
+      backTex: SPRITE_TEXTURES.cleanerBack,
+      facingX: 0,
+      facingZ: -1,
       mesh: group,
       carriedBag,
       waypoints: waypoints || [
@@ -391,15 +419,19 @@ export class EntityManager {
     }
     const stopCount = 1 + Math.floor(Math.random() * 2);
     const picked = corridors.slice(0, stopCount);
-    const wps = [{ pos: new THREE.Vector3(2.5, 0, 5.0), pause: 0 }];
+    const wps = [
+      { pos: new THREE.Vector3(2.5, 0, 5.0), pause: 0 },
+      { pos: new THREE.Vector3(1.1, 0, 4.6), pause: 0 },
+    ];
     for (const z of picked) {
       const aisleX = 3.0 + Math.random() * 3.3;
       const pause = 1.0 + Math.random() * 1.4;
-      wps.push({ pos: new THREE.Vector3(1.3, 0, z), pause: 0 });
+      wps.push({ pos: new THREE.Vector3(1.1, 0, z), pause: 0 });
       wps.push({ pos: new THREE.Vector3(aisleX, 0, z), pause });
-      wps.push({ pos: new THREE.Vector3(1.3, 0, z), pause: 0 });
+      wps.push({ pos: new THREE.Vector3(1.1, 0, z), pause: 0 });
     }
     if (allowSpecialStops && Math.random() < 0.45) {
+      wps.push({ pos: new THREE.Vector3(1.1, 0, -4.6), pause: 0 });
       wps.push({ pos: new THREE.Vector3(2.8, 0, -4.8), pause: 0 });
       wps.push({
         pos: new THREE.Vector3(2.8, 0, -7.0),
@@ -407,15 +439,17 @@ export class EntityManager {
         onReach: () => { if (this.onCustomerUsedBathroom) this.onCustomerUsedBathroom(); },
       });
       wps.push({ pos: new THREE.Vector3(2.8, 0, -4.8), pause: 0 });
+      wps.push({ pos: new THREE.Vector3(1.1, 0, -4.6), pause: 0 });
     }
     if (allowSpecialStops && Math.random() < 0.5) {
+      wps.push({ pos: new THREE.Vector3(1.1, 0, -4.4), pause: 0 });
       wps.push({
         pos: new THREE.Vector3(-0.8, 0, -4.3),
         pause: 0.9,
         onReach: () => { if (this.onCustomerUsedTrash) this.onCustomerUsedTrash(); },
       });
     }
-    wps.push({ pos: new THREE.Vector3(1.3, 0, 4.4), pause: 0 });
+    wps.push({ pos: new THREE.Vector3(1.1, 0, 4.4), pause: 0 });
     wps.push({ pos: new THREE.Vector3(0.55, 0, 4.6), pause: 0 });
     return wps;
   }
@@ -425,17 +459,21 @@ export class EntityManager {
     let rig = null;
     let isBillboard = false;
     let standPlane = null;
+    let frontTex = null;
+    let backTex = null;
 
     if (USE_CUSTOMER_SPRITES) {
-      const pool = [
-        SPRITE_TEXTURES.customerTrucker,
-        SPRITE_TEXTURES.customerJacket,
-        SPRITE_TEXTURES.customerBalding,
+      const pairs = [
+        [SPRITE_TEXTURES.customerTrucker, SPRITE_TEXTURES.customerTruckerBack],
+        [SPRITE_TEXTURES.customerJacket, SPRITE_TEXTURES.customerJacketBack],
+        [SPRITE_TEXTURES.customerBalding, SPRITE_TEXTURES.customerBaldingBack],
       ];
-      const tex = balding
-        ? SPRITE_TEXTURES.customerBalding
-        : pool[Math.floor(Math.random() * pool.length)];
-      const bb = makeBillboardGroup(tex, 1.55, 1.95);
+      const chosen = balding
+        ? pairs[2]
+        : pairs[Math.floor(Math.random() * pairs.length)];
+      frontTex = chosen[0];
+      backTex = chosen[1];
+      const bb = makeBillboardGroup(frontTex, 1.55, 1.95);
       mesh = bb.group;
       standPlane = bb.plane;
       isBillboard = true;
@@ -444,6 +482,11 @@ export class EntityManager {
       mesh = model.group;
       rig = model.rig;
     }
+
+    const itemCount = 1 + Math.floor(Math.random() * 4);
+    const basketItems = Array.from({ length: itemCount }, () =>
+      COUNTER_ITEM_TYPES[Math.floor(Math.random() * COUNTER_ITEM_TYPES.length)]
+    );
 
     mesh.position.set(2.5, 0, 12.0);
     this.scene.add(mesh);
@@ -454,8 +497,15 @@ export class EntityManager {
       name,
       balding,
       isWitness: true,
+      hasFirearm: !(balding && name === 'Balding Man') && Math.random() < (1 / 3),
+      fireCooldown: 0.6,
+      basketItems,
       isBillboard,
       standPlane,
+      frontTex,
+      backTex,
+      facingX: 0,
+      facingZ: -1,
       mesh,
       rig,
       walkCycle: 0,
@@ -484,20 +534,44 @@ export class EntityManager {
     ];
   }
 
+  spawnPeekMonster(x = 4.6, z = -3.45, onFinished = null) {
+    const { group, plane } = makeBillboardGroup(SPRITE_TEXTURES.standard, 2.25, 2.55);
+    group.position.set(x, -0.9, z);
+    this.scene.add(group);
+    const ent = {
+      id: `peek_${Date.now()}`,
+      kind: 'peek_monster',
+      isBillboard: true,
+      standPlane: plane,
+      mesh: group,
+      state: 'rise',
+      timer: 0,
+      onFinished,
+    };
+    this.entities.push(ent);
+    return ent;
+  }
+
   spawnSilhouette(mode = 'flee', x = 2.5, z = 54) {
-    const model = makeHumanoid({ height: 2.2 });
-    model.group.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.material = new THREE.MeshBasicMaterial({ color: 0x030303 });
-      }
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      map: SPRITE_TEXTURES.silhouette,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
     });
-    model.group.position.set(x, 0, z);
-    this.scene.add(model.group);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 2.95), mat);
+    plane.position.y = 1.475;
+    plane.frustumCulled = false;
+    group.add(plane);
+    group.position.set(x, 0, z);
+    this.scene.add(group);
     const ent = {
       id: `sil_${Date.now()}`,
       kind: 'silhouette',
       mode,
-      mesh: model.group,
+      isBillboard: true,
+      mesh: group,
       state: 'idle',
       attackCooldown: 0.8,
     };
@@ -900,22 +974,35 @@ export class EntityManager {
       (m) => m.kind === 'mutant' && m.state === 'active' && m.mesh.position.z < 6.5 && m.mesh.position.x > -10 && m.mesh.position.x < 8
     );
 
-    // Trigger witness panic if a monster is inside while a customer is present
-    if (activeMonsterInside) {
+    const hasBodyOnFloorInside = this.entities.some(
+      (b) => (b.kind === 'mutant' || b.kind === 'customer') && b.state === 'downed' && b.mesh.visible && b.mesh.position.z < 6.5 && b.mesh.position.x > -4.0
+    );
+
+    // Armed customers fight back; unarmed customers flee on seeing a monster OR a body on the floor
+    if (activeMonsterInside || hasBodyOnFloorInside) {
       for (const c of this.entities) {
         if (c.kind === 'customer' && c.alive && (c.state === 'browsing' || c.state === 'waiting')) {
-          c.state = 'panicking';
-          c.panicFreeze = 0.85;
-          c.waypoints = [
-            new THREE.Vector3(1.3, 0, 4.4),
-            new THREE.Vector3(2.5, 0, 5.2),
-            new THREE.Vector3(2.5, 0, 14.0),
-            new THREE.Vector3(2.5, 0, 24.0),
-            new THREE.Vector3(2.5, 0, 34.0),
-          ];
-          sound.monsterScreech();
-          this.onSubtitle('Customer: "WHAT THE HELL IS THAT?! I\'m calling the cops!" (Chase & Tranq them [1] before they reach the highway!)');
-          if (this.onWitnessPanic) this.onWitnessPanic();
+          if (activeMonsterInside && c.hasFirearm) {
+            c.state = 'fighting';
+            c.fireCooldown = 0.45;
+            c.mesh.position.y = 0;
+            this.onSubtitle('Armed customer draws a firearm and opens fire on the monster!');
+          } else if (activeMonsterInside || c.mesh.position.z < 5.8) {
+            c.state = 'panicking';
+            c.panicFreeze = 0.65;
+            c.waypoints = [
+              new THREE.Vector3(1.3, 0, 4.4),
+              new THREE.Vector3(2.5, 0, 5.2),
+              new THREE.Vector3(2.5, 0, 14.5),
+            ];
+            sound.monsterScreech();
+            this.onSubtitle(
+              activeMonsterInside
+                ? 'Customer: "WHAT THE HELL IS THAT?!" (Customer fled the store!)'
+                : 'Customer spotted a body on the floor and ran out of the store!'
+            );
+            if (this.onWitnessPanic) this.onWitnessPanic();
+          }
         }
       }
     }
@@ -924,6 +1011,17 @@ export class EntityManager {
       const prevZ = e.prevZ ?? e.mesh.position.z;
       if (e.kind === 'cleaner') {
         e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+        if (e.standPlane && e.frontTex && e.backTex) {
+          const toPX = playerPos.x - e.mesh.position.x;
+          const toPZ = playerPos.z - e.mesh.position.z;
+          const len = Math.hypot(toPX, toPZ) || 1;
+          const dot = (e.facingX || 0) * (toPX / len) + (e.facingZ || 0) * (toPZ / len);
+          const wantTex = (e.state === 'idle' || dot >= -0.15) ? e.frontTex : e.backTex;
+          if (e.standPlane.material.map !== wantTex) {
+            e.standPlane.material.map = wantTex;
+            e.standPlane.material.needsUpdate = true;
+          }
+        }
         if (e.state === 'walking') {
           this.stepAlongWaypoints(e, 2.6, dt, () => {
             e.state = 'idle';
@@ -938,6 +1036,17 @@ export class EntityManager {
       } else if (e.kind === 'customer') {
         if (e.isBillboard && e.state !== 'downed' && e.state !== 'bagged') {
           e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+          if (e.standPlane && e.frontTex && e.backTex) {
+            const toPX = playerPos.x - e.mesh.position.x;
+            const toPZ = playerPos.z - e.mesh.position.z;
+            const len = Math.hypot(toPX, toPZ) || 1;
+            const dot = (e.facingX || 0) * (toPX / len) + (e.facingZ || 0) * (toPZ / len);
+            const wantTex = (e.state === 'waiting' || e.state === 'fighting' || dot >= -0.15) ? e.frontTex : e.backTex;
+            if (e.standPlane.material.map !== wantTex) {
+              e.standPlane.material.map = wantTex;
+              e.standPlane.material.needsUpdate = true;
+            }
+          }
         }
         if (e.state === 'browsing') {
           const isPaused = e.waypoints && e.waypoints[0] && e.waypoints[0].pause > 0;
@@ -980,6 +1089,32 @@ export class EntityManager {
             e.rig.armR.rotation.x *= 0.82;
             e.rig.head.rotation.y = Math.sin(performance.now() * 0.0015) * 0.14;
           }
+        } else if (e.state === 'fighting') {
+          e.mesh.position.y = 0;
+          const targetMutant = this.entities.find(
+            (m) => m.kind === 'mutant' && (m.state === 'active' || m.state === 'staggered') && m.mesh.visible && m.mesh.position.z < 7.5
+          );
+          if (!targetMutant) {
+            this.sendCustomerOut(e);
+            continue;
+          }
+          e.mesh.lookAt(targetMutant.mesh.position.x, 0, targetMutant.mesh.position.z);
+          e.fireCooldown -= dt;
+          if (e.fireCooldown <= 0) {
+            e.fireCooldown = 0.95;
+            sound.noise(0.08, 0.2, 1700);
+            targetMutant.hitFlashTimer = 0.14;
+            if (targetMutant.isFireWeak || targetMutant.isBoss) {
+              targetMutant.state = 'staggered';
+              targetMutant.staggerTimer = 0.55;
+            } else if (targetMutant.isArmored || targetMutant.isMimic) {
+              targetMutant.shotgunHits += 0.55;
+              if (targetMutant.shotgunHits >= 2) this.downMutant(targetMutant, false);
+            } else {
+              targetMutant.tranqHits += 0.8;
+              if (targetMutant.tranqHits >= 2) this.downMutant(targetMutant, false);
+            }
+          }
         } else if (e.state === 'panicking') {
           if (e.panicFreeze && e.panicFreeze > 0) {
             e.panicFreeze -= dt;
@@ -1001,12 +1136,13 @@ export class EntityManager {
               const stepped = Math.floor(e.walkCycle * 12) / 12;
               e.mesh.position.y = Math.abs(Math.sin(stepped * 16)) * 0.07;
             }
-            this.stepAlongWaypoints(e, 2.55, dt, () => {
-              this.onPlayerDeath('A panicked witness escaped and called the authorities!', 'SECRET EXPOSED');
+            this.stepAlongWaypoints(e, 2.75, dt, () => {
+              e.mesh.visible = false;
+              e.state = 'gone';
             });
-            if (e.mesh.position.z >= 33.0) {
-              this.onPlayerDeath('A panicked witness escaped and called the authorities!', 'SECRET EXPOSED');
-              return;
+            if (e.mesh.position.z >= 14.0) {
+              e.mesh.visible = false;
+              e.state = 'gone';
             }
           }
         } else if (e.state === 'leaving') {
@@ -1028,7 +1164,34 @@ export class EntityManager {
             e.state = 'gone';
           });
         }
+      } else if (e.kind === 'peek_monster') {
+        e.mesh.lookAt(playerPos.x, 0, playerPos.z);
+        e.timer += dt;
+        if (e.state === 'rise') {
+          const p = Math.min(1, e.timer / 1.1);
+          e.mesh.position.y = -0.9 + p * 0.92;
+          if (p >= 1) {
+            e.state = 'hold';
+            e.timer = 0;
+          }
+        } else if (e.state === 'hold') {
+          e.mesh.position.y = 0.02;
+          if (e.standPlane) e.standPlane.rotation.z = Math.sin(e.timer * 14) * 0.025;
+          if (e.timer >= 2.0) {
+            e.state = 'sink';
+            e.timer = 0;
+          }
+        } else if (e.state === 'sink') {
+          const p = Math.min(1, e.timer / 0.65);
+          e.mesh.position.y = 0.02 - p * 0.95;
+          if (p >= 1) {
+            e.mesh.visible = false;
+            e.state = 'gone';
+            if (e.onFinished) e.onFinished();
+          }
+        }
       } else if (e.kind === 'silhouette') {
+        e.mesh.lookAt(playerPos.x, 0, playerPos.z);
         const flatPlayer = new THREE.Vector3(playerPos.x, 0, playerPos.z);
         const dist = flatPlayer.distanceTo(e.mesh.position);
         if (e.mode === 'flee') {

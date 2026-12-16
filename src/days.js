@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { createCounterItem } from './props.js';
 import { addCash, createWeaponItem, gameState, giveItemToFreeSlot } from './state.js';
 
 export class DayDirector {
@@ -20,7 +21,12 @@ export class DayDirector {
     this.day1CustomersSpawned = 0;
     this.shiftDoneNotified = false;
     this.choreHistory = [];
+    this.usedChoreTypesToday = new Set(['restock']);
     this.choreSeq = 1;
+    this.counterItems = [];
+    this.day1PeekTimer = 22;
+    this.day1PeekDone = false;
+    this.onDay1Peek = null;
     this.extraChoresRemaining = 0;
     this.pendingChoreTimers = 0;
     this.pendingMonsterSpawns = 0;
@@ -69,17 +75,76 @@ export class DayDirector {
     this.onSubtitle(`Collected $${amt.toLocaleString()} from the counter.`);
   }
 
+  clearCounterItems() {
+    for (const item of this.counterItems) {
+      if (item.mesh && item.mesh.parent) {
+        item.mesh.parent.remove(item.mesh);
+      }
+    }
+    this.counterItems = [];
+  }
+
+  getCounterItemInteractables() {
+    return this.counterItems.map((c) => c.interactable).filter(Boolean);
+  }
+
+  spawnCustomerCounterItems(cust) {
+    this.clearCounterItems();
+    const kinds = (cust && cust.basketItems && cust.basketItems.length > 0)
+      ? cust.basketItems
+      : ['soda', 'chips'];
+    const zPositions = [4.15, 3.85, 3.55, 3.25];
+    kinds.slice(0, 4).forEach((kind, idx) => {
+      const mesh = createCounterItem(kind);
+      mesh.position.set(-0.8, 1.0, zPositions[idx]);
+      this.entities.scene.add(mesh);
+      const itemObj = {
+        mesh,
+        name: mesh.userData.itemName || kind,
+        scanned: false,
+        interactable: null,
+      };
+      itemObj.interactable = {
+        id: `scan_item_${idx}_${Date.now()}`,
+        mesh,
+        label: `[Click / E] Scan ${itemObj.name}`,
+        range: 3.2,
+        enabled: true,
+        onInteract: () => this.scanCounterItem(itemObj),
+      };
+      this.counterItems.push(itemObj);
+    });
+  }
+
+  scanCounterItem(itemObj) {
+    if (!itemObj || itemObj.scanned) return;
+    itemObj.scanned = true;
+    itemObj.interactable.enabled = false;
+    itemObj.mesh.position.x = -0.52; // slide scanned item to bagging edge
+    sound.registerBeep();
+    const remaining = this.counterItems.filter((c) => !c.scanned).length;
+    if (remaining > 0) {
+      this.onSubtitle(`Scanned ${itemObj.name}. (${remaining} item${remaining === 1 ? '' : 's'} left to scan)`);
+    } else {
+      this.onSubtitle('All items scanned! Ring up the Cash Register [E].');
+    }
+  }
+
   startDay(day) {
     this.elapsed = 0;
     this.flags.clear();
+    this.clearCounterItems();
     this.waitingCleanerPickup = false;
     this.pickupTimer = 0;
     this.counterCash = 0;
     this.counterCashLabel = '';
     this.customerTimer = 14;
     this.day1CustomersSpawned = 0;
+    this.day1PeekTimer = 18 + Math.random() * 18;
+    this.day1PeekDone = false;
     this.shiftDoneNotified = false;
     this.choreHistory = ['restock'];
+    this.usedChoreTypesToday = new Set(day === 10 ? ['restock', 'trash'] : ['restock']);
     this.choreSeq = 1;
     this.extraChoresRemaining = day === 1 ? 2 : day === 9 || day >= 15 ? 0 : day === 10 ? 1 : 2;
     this.pendingChoreTimers = 0;
@@ -415,7 +480,10 @@ export class DayDirector {
         this.entities.spawnCustomer({
           name: 'Traveler',
           shirtColor: 0x4b6e58,
-          onAtCounter: () => this.onSubtitle('Customer: "Just a pack of smokes and a soda, thanks." (Register [E])'),
+          onAtCounter: (cust) => {
+            this.spawnCustomerCounterItems(cust);
+            this.onSubtitle('Customer placed items on the counter! Click/[E] each item to scan, then Register [E].');
+          },
         });
       }, 2000);
     } else if (d === 2) {
@@ -746,22 +814,28 @@ export class DayDirector {
     if (this.bathroomUses >= 1) eligible.push('bathroom');
     if (this.trashUses >= 1) eligible.push('trash');
 
-    const n = this.choreHistory.length;
-    const consecBlocked = (n >= 2 && this.choreHistory[n - 1] === this.choreHistory[n - 2])
-      ? this.choreHistory[n - 1]
-      : null;
-    // Never stack 2 active chores of the same type
-    const nonActive = eligible.filter((t) => !this.chores.hasChorePrefix(t));
-    if (nonActive.length === 0) {
+    // Limit each store task type to once per day max
+    const unusedToday = eligible.filter((t) => !this.usedChoreTypesToday.has(t));
+    if (unusedToday.length === 0) {
+      if (this.usedChoreTypesToday.size >= 3) {
+        this.extraChoresRemaining = 0;
+        return;
+      }
+      // Wait for customers to use bathroom/trash before spawning another unique chore
       const dayAtDefer = gameState.day;
       setTimeout(() => {
         if (gameState.day === dayAtDefer && gameState.clockedIn) this.spawnNextRandomChore();
-      }, 4000);
+      }, 4500);
       return;
     }
-    const filtered = consecBlocked ? nonActive.filter((t) => t !== consecBlocked) : nonActive;
-    const allowed = filtered.length > 0 ? filtered : nonActive;
-    const pick = allowed[Math.floor(Math.random() * allowed.length)];
+
+    const nonActive = unusedToday.filter((t) => !this.chores.hasChorePrefix(t));
+    if (nonActive.length === 0) {
+      this.extraChoresRemaining = 0;
+      return;
+    }
+    const pick = nonActive[Math.floor(Math.random() * nonActive.length)];
+    this.usedChoreTypesToday.add(pick);
     this.choreHistory.push(pick);
     this.choreSeq += 1;
 
@@ -769,27 +843,18 @@ export class DayDirector {
       const aisleIdx = Math.floor(Math.random() * 3);
       const aisleNum = aisleIdx + 1;
       this.chores.addChore(`restock_${this.choreSeq}`, `Restock Aisle ${aisleNum} shelves`, aisleIdx);
-      this.showBriefing(
-        'NEW TASK',
-        `RESTOCK AISLE ${aisleNum}`,
-        `<p>Customers cleared out <b>Aisle ${aisleNum}</b>. Head over and restock the highlighted shelf marker <b>[E]</b>.</p>`
-      );
+      sound.tone(660, 0.12, 'triangle', 0.08);
+      this.onSubtitle(`New task: Restock Aisle ${aisleNum} shelves`);
     } else if (pick === 'bathroom') {
       this.bathroomUses = 0;
       this.chores.addChore(`bathroom_${this.choreSeq}`, 'Clean the Bathroom floor');
-      this.showBriefing(
-        'NEW TASK',
-        'CLEAN THE BATHROOM',
-        `<p>Customers left a mess in the <b>Bathroom</b> (north wall). Scrub the floor <b>[E]</b>.</p>`
-      );
+      sound.tone(660, 0.12, 'triangle', 0.08);
+      this.onSubtitle('New task: Clean the Bathroom floor');
     } else {
       this.trashUses = 0;
       this.chores.addChore(`trash_${this.choreSeq}`, 'Take Trash Bag out to Back Dumpster');
-      this.showBriefing(
-        'NEW TASK',
-        'EMPTY BACK ROOM TRASH',
-        `<p>The trash bin is full. Grab the <b>Trash Bag [E]</b> and toss it in the <b>Back Dumpster</b> outside.</p>`
-      );
+      sound.tone(660, 0.12, 'triangle', 0.08);
+      this.onSubtitle('New task: Empty Back Room Trash to Dumpster');
     }
   }
 
@@ -993,17 +1058,18 @@ export class DayDirector {
   }
 
   onWitnessPanic() {
-    // Organic customers don't have checklist chores, just alert player
+    this.clearCounterItems();
   }
 
   onMonsterKilledCustomer() {
+    this.clearCounterItems();
     this.world.meshes.bloodMess.visible = true;
     this.chores.addChore('clean_mess', 'Wipe up blood mess');
     this.onSubtitle('The mutant killed the customer and is coming for YOU! Bag the body into the Freezer and clean up.');
   }
 
   onCustomerKilled() {
-    // Lethal penalty already applied in entities.js
+    this.clearCounterItems();
   }
 
   onRegisterInteract() {
@@ -1012,6 +1078,13 @@ export class DayDirector {
       this.onSubtitle('No customer waiting at the register.');
       return;
     }
+    const unscanned = this.counterItems.filter((c) => !c.scanned).length;
+    if (unscanned > 0) {
+      sound.tone(180, 0.1, 'square', 0.06);
+      this.onSubtitle(`Scan all items on the counter first! (${unscanned} left)`);
+      return;
+    }
+    this.clearCounterItems();
     sound.registerBeep();
     this.entities.sendCustomerOut(waitingCust);
     this.onSubtitle('Checked out customer.');
@@ -1168,6 +1241,14 @@ export class DayDirector {
       !this.waitingCleanerPickup &&
       this.counterCash <= 0;
 
+    if (gameState.day === 1 && gameState.clockedIn && !this.day1PeekDone) {
+      this.day1PeekTimer -= dt;
+      if (this.day1PeekTimer <= 0) {
+        this.day1PeekDone = true;
+        if (this.onDay1Peek) this.onDay1Peek();
+      }
+    }
+
     // Multiple organic customers throughout the shift (Act I & II store days only)
     if (gameState.clockedIn && !readyToEndDay && !gameState.powerOut && gameState.day !== 9 && gameState.day < 15) {
       const canSpawnMoreDay1 = gameState.day === 1 ? this.day1CustomersSpawned < 5 : true;
@@ -1181,7 +1262,10 @@ export class DayDirector {
             const colors = [0x4b6e58, 0x803e38, 0x3b4d7a, 0x7c6a4b];
             this.entities.spawnCustomer({
               shirtColor: colors[Math.floor(Math.random() * colors.length)],
-              onAtCounter: () => this.onSubtitle('Customer waiting at the Register [E].'),
+              onAtCounter: (cust) => {
+                this.spawnCustomerCounterItems(cust);
+                this.onSubtitle('Customer waiting! Click/[E] each item on counter to scan, then Register [E].');
+              },
             });
           }
         }
@@ -1191,9 +1275,12 @@ export class DayDirector {
     const hasCustomersInStore = this.entities.entities.some(
       (e) => e.kind === 'customer' && e.alive && e.state !== 'gone' && e.state !== 'downed' && e.state !== 'bagged'
     );
+    const cleanerInBuilding = this.entities.entities.some(
+      (e) => e.kind === 'cleaner' && e.state !== 'gone' && e.mesh.visible
+    );
 
-    // Big popup when all shift chores, threats, AND remaining customers are done
-    if (readyToEndDay && !hasCustomersInStore && !this.shiftDoneNotified) {
+    // Big popup when all shift chores, threats, customers, AND Cleaner are clear
+    if (readyToEndDay && !hasCustomersInStore && !cleanerInBuilding && !this.shiftDoneNotified) {
       this.shiftDoneNotified = true;
       this.showBriefing(
         'SHIFT COMPLETE',

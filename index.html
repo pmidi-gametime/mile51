@@ -37,6 +37,11 @@
             <input id="slider-brightness-title" type="range" min="0.6" max="2.4" step="0.05" value="1.25" />
             <span id="val-brightness-title">125%</span>
           </div>
+          <div class="setting-row">
+            <span>MOUSE SENSITIVITY</span>
+            <input id="slider-sens-title" type="range" min="0.25" max="2.5" step="0.05" value="1.0" />
+            <span id="val-sens-title">100%</span>
+          </div>
         </div>
         <div class="day-select-row">
           <span class="label">JUMP TO DAY (TEST):</span>
@@ -68,7 +73,7 @@
         </div>
         <div class="controls-legend">
           <div><b>WASD</b> Move &nbsp;|&nbsp; <b>SHIFT</b> Sprint &nbsp;|&nbsp; <b>MOUSE</b> Look</div>
-          <div><b>F</b> Flashlight &nbsp;|&nbsp; <b>E</b> Interact &nbsp;|&nbsp; <b>1 / 2 / 3</b> Slots &nbsp;|&nbsp; <b>LMB</b> Fire / Use &nbsp;|&nbsp; <b>R</b> Reload</div>
+          <div><b>F</b> Flashlight &nbsp;|&nbsp; <b>E</b> Interact &nbsp;|&nbsp; <b>1–5</b> Slots &nbsp;|&nbsp; <b>LMB</b> Fire / Use &nbsp;|&nbsp; <b>R</b> Reload</div>
         </div>
       </div>
     </div>
@@ -162,6 +167,16 @@
           <div class="slot-name">EMPTY</div>
           <div class="slot-meta"></div>
         </div>
+        <div class="hotbar-slot" data-slot="3">
+          <span class="slot-num">4</span>
+          <div class="slot-name">EMPTY</div>
+          <div class="slot-meta"></div>
+        </div>
+        <div class="hotbar-slot" data-slot="4">
+          <span class="slot-num">5</span>
+          <div class="slot-name">EMPTY</div>
+          <div class="slot-meta"></div>
+        </div>
       </div>
 
       <div id="pointer-hint" class="pointer-hint">CLICK SCREEN TO LOCK MOUSE &amp; PLAY</div>
@@ -219,6 +234,27 @@
               <div class="item-effect">+30 Sanity</div>
               <button id="btn-smoke-cig" class="btn-primary">SMOKE CIGARETTE</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GUN RACK MODAL (WALL BEHIND COUNTER) -->
+    <div id="gunrack-modal" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <span>WALL GUN RACK — FREE UP INVENTORY SLOTS</span>
+          <button id="btn-close-gunrack" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <div class="armory-swap-row">
+            <span>WEAPONS IN YOUR SLOTS (CLICK TO HANG ON RACK):</span>
+            <div id="gunrack-equipped-list" class="owned-chips"></div>
+          </div>
+          <hr class="modal-sep" />
+          <div class="armory-swap-row">
+            <span>WEAPONS ON GUN RACK (CLICK TO TAKE INTO FREE SLOT):</span>
+            <div id="gunrack-stored-list" class="owned-chips"></div>
           </div>
         </div>
       </div>
@@ -304,6 +340,11 @@
             <span>BRIGHTNESS</span>
             <input id="slider-brightness-pause" type="range" min="0.6" max="2.4" step="0.05" value="1.25" />
             <span id="val-brightness-pause">125%</span>
+          </div>
+          <div class="setting-row">
+            <span>MOUSE SENSITIVITY</span>
+            <input id="slider-sens-pause" type="range" min="0.25" max="2.5" step="0.05" value="1.0" />
+            <span id="val-sens-pause">100%</span>
           </div>
           <button id="btn-restart-day" class="btn-secondary">RESTART CURRENT DAY</button>
           <button id="btn-quit-title" class="btn-danger">QUIT TO TITLE</button>

@@ -202,6 +202,10 @@ export class PlayerController {
         gameState.selectedSlot = 1;
       } else if (e.code === 'Digit3') {
         gameState.selectedSlot = 2;
+      } else if (e.code === 'Digit4') {
+        gameState.selectedSlot = 3;
+      } else if (e.code === 'Digit5') {
+        gameState.selectedSlot = 4;
       } else if (e.code === 'KeyE') {
         if (gameState.inVehicle) {
           this.exitVehicle();
@@ -219,7 +223,7 @@ export class PlayerController {
 
     window.addEventListener('mousemove', (e) => {
       if (!this.isLocked) return;
-      const sens = 0.0021;
+      const sens = 0.0021 * (settings.mouseSensitivity || 1.0);
       this.yaw -= e.movementX * sens;
       this.pitch += (settings.invertY ? 1 : -1) * e.movementY * sens;
       this.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, this.pitch));
@@ -227,6 +231,10 @@ export class PlayerController {
 
     window.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.isLocked) return;
+      if (this.currentInteractTarget && this.currentInteractTarget.id && this.currentInteractTarget.id.startsWith('scan_item_')) {
+        this.currentInteractTarget.onInteract();
+        return;
+      }
       this.fireEquipped();
     });
 

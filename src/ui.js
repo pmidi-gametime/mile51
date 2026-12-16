@@ -162,7 +162,7 @@ export class UIController {
     }
 
     // Hotbar
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < this.el.hotbarSlots.length; i++) {
       const slotEl = this.el.hotbarSlots[i];
       slotEl.classList.toggle('active', gameState.selectedSlot === i);
       const item = gameState.slots[i];

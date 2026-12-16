@@ -6,6 +6,8 @@ import {
   createCashRegister,
   createCashStack,
   createDumpster,
+  createGenerator,
+  createGunRack,
   createMiniFridge,
   createRestockProp,
   createToilet,
@@ -227,6 +229,12 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
   phoneMesh.rotation.y = Math.PI;
   scene.add(phoneMesh);
 
+  // Wall Gun Rack mounted on partition wall behind counter (facing +X)
+  const gunRackMesh = createGunRack();
+  gunRackMesh.position.set(-3.84, 1.48, 3.2);
+  gunRackMesh.rotation.y = Math.PI / 2;
+  scene.add(gunRackMesh);
+
   // --- 3 HORIZONTAL AISLES (East-West on right side) ---
   addBox(5.2, 1.7, 0.85, 4.8, 0.85, 2.6, shelfMat, true, 'shelf');
   addBox(5.2, 1.7, 0.85, 4.8, 0.85, 0.0, shelfMat, true, 'shelf');
@@ -272,25 +280,61 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
   civicGroup.visible = false;
   scene.add(civicGroup);
 
-  // Desert Generator Trail (z = 16..56) & Generator Site
+  // Winding Desert Generator Trail (z = 16..56) & Obstacles
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 });
-  for (const pz of [16, 24, 32, 40, 48]) {
-    addBox(0.22, 3.4, 0.22, 4.5, 1.7, pz, poleMat, true, 'pole');
+  const trailPoles = [
+    [4.5, 16],
+    [8.2, 23],
+    [5.4, 31],
+    [-1.8, 39],
+    [-4.5, 47],
+    [0.2, 53],
+  ];
+  for (const [px, pz] of trailPoles) {
+    addBox(0.22, 3.4, 0.22, px, 1.7, pz, poleMat, true, 'pole');
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xffc066 })
     );
-    bulb.position.set(4.5, 3.25, pz);
+    bulb.position.set(px, 3.25, pz);
     scene.add(bulb);
     const poleLight = new THREE.PointLight(0xffb454, 2.2, 16);
-    poleLight.position.set(4.5, 3.0, pz);
+    poleLight.position.set(px, 3.0, pz);
     scene.add(poleLight);
   }
-  const generatorMesh = addBox(1.8, 1.4, 1.4, 2.5, 0.7, 56, new THREE.MeshStandardMaterial({ color: 0x5c4b28, metalness: 0.4, roughness: 0.6 }), true, 'generator');
-  const genIndicatorMat = new THREE.MeshBasicMaterial({ color: 0x58b970 });
-  const genIndicator = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), genIndicatorMat);
-  genIndicator.position.set(2.5, 1.65, 56);
-  scene.add(genIndicator);
+
+  // Atmospheric desert boulders, rusted drums, and cacti along the winding trail
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b5842, roughness: 0.96 });
+  for (const [rx, rz, r] of [[1.5, 22, 1.1], [9.5, 28, 1.4], [1.2, 34, 1.2], [-6.2, 42, 1.5], [3.8, 45, 1.3], [-3.2, 52, 1.0]]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+    rock.position.set(rx, r * 0.45, rz);
+    rock.scale.set(1.2, 0.75, 1.0);
+    rock.rotation.y = rx;
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    scene.add(rock);
+    colliders.push({ minX: rx - r * 0.85, maxX: rx + r * 0.85, minZ: rz - r * 0.85, maxZ: rz + r * 0.85, tag: 'rock' });
+  }
+  const drumMat = new THREE.MeshStandardMaterial({ color: 0x6e3422, roughness: 0.8 });
+  for (const [dx, dz] of [[6.4, 19], [-0.4, 28], [-2.8, 43], [4.2, 50]]) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.95, 8), drumMat);
+    drum.position.set(dx, 0.48, dz);
+    drum.castShadow = true;
+    drum.receiveShadow = true;
+    scene.add(drum);
+    colliders.push({ minX: dx - 0.45, maxX: dx + 0.45, minZ: dz - 0.45, maxZ: dz + 0.45, tag: 'drum' });
+  }
+  const cactusMat = new THREE.MeshStandardMaterial({ color: 0x2f5232, roughness: 0.9 });
+  for (const [cx, cz] of [[-5.0, 26], [11.0, 35], [-8.0, 49], [7.5, 53]]) {
+    addBox(0.28, 2.1, 0.28, cx, 1.05, cz, cactusMat, true, 'cactus');
+    addBox(0.65, 0.22, 0.22, cx + 0.25, 1.35, cz, cactusMat, false);
+  }
+
+  const generatorMesh = createGenerator();
+  generatorMesh.position.set(2.5, 0, 56);
+  scene.add(generatorMesh);
+  colliders.push({ minX: 1.5, maxX: 3.5, minZ: 55.2, maxZ: 56.8, tag: 'generator' });
+  const genIndicatorMat = generatorMesh.userData.indicatorMat;
   const genLight = new THREE.PointLight(0x58b970, 3.2, 24);
   genLight.position.set(2.5, 2.2, 56);
   scene.add(genLight);
@@ -528,12 +572,21 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
     restockMarker.position.copy(p);
   }
 
-  const bathGrime = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.1, 1.1),
-    new THREE.MeshStandardMaterial({ color: 0x3b381f, transparent: true, opacity: 0.85 })
-  );
-  bathGrime.rotation.x = -Math.PI / 2;
+  const bathGrime = new THREE.Group();
   bathGrime.position.set(2.8, 0.02, -7.1);
+  const bathSplat = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 1.5),
+    new THREE.MeshStandardMaterial({ map: tex.bathMess, transparent: true, depthWrite: false, roughness: 0.35 })
+  );
+  bathSplat.rotation.x = -Math.PI / 2;
+  bathGrime.add(bathSplat);
+  const lumpMat = new THREE.MeshStandardMaterial({ color: 0x3b2c14, roughness: 0.7 });
+  for (const [lx, lz, r] of [[-0.22, 0.15, 0.07], [0.18, -0.2, 0.06], [0.05, 0.28, 0.05]]) {
+    const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), lumpMat);
+    lump.position.set(lx, 0.03, lz);
+    lump.scale.set(1.2, 0.55, 1.0);
+    bathGrime.add(lump);
+  }
   bathGrime.visible = false;
   scene.add(bathGrime);
 
@@ -797,6 +850,7 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
       registerBeacon,
       cashStack: cashStackMesh,
       phone: phoneMesh,
+      gunRack: gunRackMesh,
       bagStack: bagStackMesh,
       miniFridge: miniFridgeMesh,
       trashBin: trashBinMesh,

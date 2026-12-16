@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js';
-import { DayDirector } from './days.js?v=4';
-import { EntityManager } from './entities.js?v=11';
-import { PlayerController } from './player.js?v=7';
+import { DayDirector } from './days.js?v=6';
+import { EntityManager } from './entities.js?v=15';
+import { PlayerController } from './player.js?v=10';
 import {
   addCash,
   ARMORY_CATALOG,
@@ -18,14 +18,15 @@ import {
   restoreFromDayStart,
   saveGame,
   setBrightness,
+  setMouseSensitivity,
   settings,
   snapshotForDayStart,
   toggleInvertY,
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
-import { createTextures } from './textures.js?v=6';
-import { UIController } from './ui.js';
-import { buildWorld } from './world.js?v=8';
+import { createTextures } from './textures.js?v=8';
+import { UIController } from './ui.js?v=2';
+import { buildWorld } from './world.js?v=11';
 import { buildMaze } from './maze.js';
 
 const canvas = document.getElementById('webgl-canvas');
@@ -167,9 +168,24 @@ const director = new DayDirector(
   entities,
   chores,
   (msg) => ui.showSubtitle(msg),
-  (speaker, title, html, cb) => openDialogue(speaker, title, html, cb),
+  (speaker, title, html, cb, altBtn) => openDialogue(speaker, title, html, cb, altBtn),
   (cleanerEnt, onDone) => startCleanerIntroCutscene(cleanerEnt, onDone)
 );
+
+director.onDay1Peek = () => {
+  if (mode !== 'playing' || gameState.day !== 1) return;
+  world.setStorePower(false);
+  player.setFlashlight(true);
+  sound.glitchBurst();
+  sound.ventRattle();
+  entities.spawnPeekMonster(4.6, -3.45, () => {
+    if (gameState.day === 1 && !gameState.powerOut) {
+      world.setStorePower(true);
+      player.setFlashlight(false);
+      ui.showSubtitle('...Was something just peeking over the back aisle?');
+    }
+  });
+};
 
 const harvestMinigame = new HarvestMinigame(
   (msg) => {
@@ -283,13 +299,83 @@ world.registerInteractable('cash_stack', world.meshes.cashStack, '[E] Collect Ca
 world.registerInteractable('bag_stack', world.meshes.bagStack, '[E] Grab Specimen Bag (1 Slot)', () => {
   const idx = giveItemToFreeSlot(createSpecimenBagItem());
   if (idx === -1) {
-    ui.showSubtitle('All 3 inventory slots are full!');
+    ui.showSubtitle('All 5 inventory slots are full!');
   } else {
     gameState.selectedSlot = idx;
     sound.pickup();
     ui.showSubtitle('Grabbed a Specimen Bag. Walk up to a downed specimen and press [E] to bag it.');
   }
 });
+
+function syncGunRackVisuals() {
+  const rack = world.meshes.gunRack;
+  if (!rack || !rack.userData.rackGuns) return;
+  const guns = rack.userData.rackGuns;
+  for (let i = 0; i < guns.length; i++) {
+    guns[i].visible = i < gameState.gunRack.length;
+  }
+}
+
+function renderGunRackModal() {
+  const eqEl = document.getElementById('gunrack-equipped-list');
+  const stEl = document.getElementById('gunrack-stored-list');
+  if (!eqEl || !stEl) return;
+
+  eqEl.innerHTML = '';
+  let hasEquippedWeapon = false;
+  gameState.slots.forEach((item, slotIdx) => {
+    if (item && item.type === 'weapon') {
+      hasEquippedWeapon = true;
+      const btn = document.createElement('button');
+      btn.className = 'btn-day';
+      btn.textContent = `STORE SLOT ${slotIdx + 1}: ${item.name.toUpperCase()} (${item.ammo}/${item.reserve})`;
+      btn.onclick = () => {
+        gameState.gunRack.push(item);
+        gameState.slots[slotIdx] = null;
+        sound.pickup();
+        syncGunRackVisuals();
+        renderGunRackModal();
+        ui.showSubtitle(`Hung ${item.name} on the Gun Rack.`);
+      };
+      eqEl.appendChild(btn);
+    }
+  });
+  if (!hasEquippedWeapon) {
+    eqEl.innerHTML = '<span class="muted-note">No weapons currently in your 5 inventory slots.</span>';
+  }
+
+  stEl.innerHTML = '';
+  if (gameState.gunRack.length === 0) {
+    stEl.innerHTML = '<span class="muted-note">Gun Rack is empty.</span>';
+  } else {
+    gameState.gunRack.forEach((item, rackIdx) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn-primary';
+      btn.textContent = `TAKE ${item.name.toUpperCase()} (${item.ammo}/${item.reserve})`;
+      btn.onclick = () => {
+        const freeIdx = giveItemToFreeSlot(item);
+        if (freeIdx === -1) {
+          ui.showSubtitle('All 5 inventory slots are full!');
+          return;
+        }
+        gameState.gunRack.splice(rackIdx, 1);
+        gameState.selectedSlot = freeIdx;
+        sound.pickup();
+        syncGunRackVisuals();
+        renderGunRackModal();
+        ui.showSubtitle(`Equipped ${item.name} into Slot ${freeIdx + 1}.`);
+      };
+      stEl.appendChild(btn);
+    });
+  }
+}
+
+world.registerInteractable('gun_rack', world.meshes.gunRack, '[E] Use Gun Rack (Store / Take Weapons)', () => {
+  mode = 'modal';
+  player.exitLock();
+  renderGunRackModal();
+  document.getElementById('gunrack-modal').classList.remove('hidden');
+}, 3.2);
 
 world.registerInteractable('mini_fridge', world.meshes.miniFridge, '[E] Open Mini Fridge (Water & Cigarettes)', () => {
   mode = 'modal';
@@ -425,6 +511,7 @@ function beginDayPlay(dayNum) {
   canvas.style.filter = '';
   canvas.style.transform = '';
   dayStartSnap = snapshotForDayStart();
+  syncGunRackVisuals();
   if (dayNum === 25) {
     player.resetPose(maze.spawnPos.x, maze.spawnPos.z, -Math.PI * 0.5);
   } else if (dayNum === 22) {
@@ -596,6 +683,33 @@ brightPauseSlider.addEventListener('input', (e) => {
   syncBrightnessUI();
 });
 
+const sensTitleSlider = document.getElementById('slider-sens-title');
+const sensTitleVal = document.getElementById('val-sens-title');
+const sensPauseSlider = document.getElementById('slider-sens-pause');
+const sensPauseVal = document.getElementById('val-sens-pause');
+
+function syncSensUI() {
+  const pct = `${Math.round((settings.mouseSensitivity || 1.0) * 100)}%`;
+  if (sensTitleSlider) sensTitleSlider.value = settings.mouseSensitivity || 1.0;
+  if (sensPauseSlider) sensPauseSlider.value = settings.mouseSensitivity || 1.0;
+  if (sensTitleVal) sensTitleVal.textContent = pct;
+  if (sensPauseVal) sensPauseVal.textContent = pct;
+}
+
+syncSensUI();
+if (sensTitleSlider) {
+  sensTitleSlider.addEventListener('input', (e) => {
+    setMouseSensitivity(e.target.value);
+    syncSensUI();
+  });
+}
+if (sensPauseSlider) {
+  sensPauseSlider.addEventListener('input', (e) => {
+    setMouseSensitivity(e.target.value);
+    syncSensUI();
+  });
+}
+
 document.getElementById('btn-new-game').addEventListener('click', () => {
   sound.ensure();
   resetStateForNewGame(1);
@@ -652,6 +766,16 @@ if (closeCctvBtn) {
   });
 }
 
+const closeGunRackBtn = document.getElementById('btn-close-gunrack');
+if (closeGunRackBtn) {
+  closeGunRackBtn.addEventListener('click', () => {
+    ignorePauseUntil = performance.now() + 300;
+    document.getElementById('gunrack-modal').classList.add('hidden');
+    mode = 'playing';
+    try { player.requestLock(); } catch {}
+  });
+}
+
 document.addEventListener('keydown', (e) => {
   if (mode === 'dialogue' && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
@@ -693,6 +817,7 @@ document.addEventListener('keydown', (e) => {
       document.getElementById('fridge-modal').classList.add('hidden');
       document.getElementById('armory-modal').classList.add('hidden');
       document.getElementById('cctv-modal').classList.add('hidden');
+      document.getElementById('gunrack-modal').classList.add('hidden');
       if (!document.getElementById('harvest-modal').classList.contains('hidden')) {
         harvestMinigame.close();
       } else {
@@ -933,7 +1058,7 @@ function animate(now) {
       finishCutscene();
     }
   } else if (mode === 'playing') {
-    player.update(dt, entities.getInteractables());
+    player.update(dt, [...entities.getInteractables(), ...director.getCounterItemInteractables()]);
     entities.update(dt, player.position);
     director.update(dt, player.position);
     world.updateEffects(dt);

@@ -360,3 +360,158 @@ export function createCashStack() {
 
   return g;
 }
+
+export function createGunRack() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b281a, roughness: 0.85 });
+  const pegMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, metalness: 0.6, roughness: 0.4 });
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.7, roughness: 0.35 });
+
+  const headerTex = makeCanvasTex(128, 32, (ctx) => {
+    ctx.fillStyle = '#1d1610';
+    ctx.fillRect(0, 0, 128, 32);
+    ctx.strokeStyle = '#e6a23c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 124, 28);
+    ctx.fillStyle = '#e6a23c';
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GUN RACK', 64, 22);
+  });
+
+  // Wall plaque + header + horizontal notched rails
+  addPart(g, new THREE.BoxGeometry(1.5, 1.0, 0.06), woodMat, 0, 0, 0);
+  addPart(g, new THREE.PlaneGeometry(0.75, 0.18), new THREE.MeshStandardMaterial({ map: headerTex }), 0, 0.38, 0.035, 0, 0, 0, false);
+  for (const ry of [0.16, -0.04, -0.24, -0.40]) {
+    addPart(g, new THREE.BoxGeometry(1.36, 0.03, 0.08), pegMat, 0, ry, 0.04);
+  }
+
+  // 4 toggleable weapon silhouettes hanging on the rack
+  const rackGuns = [];
+  for (const ry of [0.22, 0.02, -0.18, -0.34]) {
+    const gun = addPart(g, new THREE.BoxGeometry(0.92, 0.07, 0.06), gunMat, 0, ry, 0.06);
+    gun.visible = false;
+    rackGuns.push(gun);
+  }
+  g.userData.rackGuns = rackGuns;
+
+  return g;
+}
+
+export const COUNTER_ITEM_TYPES = ['cereal', 'soda', 'chips', 'cigs', 'beer', 'milk'];
+
+export function createCounterItem(kind = 'soda') {
+  const g = new THREE.Group();
+  let itemName = 'Soda Bottle';
+
+  if (kind === 'cereal') {
+    itemName = 'Cereal Box';
+    const tex = makeCanvasTex(64, 64, (ctx) => {
+      ctx.fillStyle = '#c98a2c';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = '#8f241e';
+      ctx.fillRect(6, 8, 52, 20);
+      ctx.fillStyle = '#f5ecd8';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('FLAKES', 32, 22);
+    });
+    addPart(g, new THREE.BoxGeometry(0.18, 0.25, 0.08), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), 0, 0.125, 0);
+  } else if (kind === 'chips') {
+    itemName = 'Chips Bag';
+    const tex = makeCanvasTex(64, 64, (ctx) => {
+      ctx.fillStyle = '#b83227';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = '#e8c448';
+      ctx.fillRect(8, 18, 48, 24);
+      ctx.fillStyle = '#1f1612';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('CHIPS', 32, 34);
+    });
+    addPart(g, new THREE.BoxGeometry(0.15, 0.20, 0.07), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 }), 0, 0.10, 0);
+  } else if (kind === 'cigs') {
+    itemName = 'Cigarette Pack';
+    const tex = makeCanvasTex(64, 64, (ctx) => {
+      ctx.fillStyle = '#e6e2d8';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = '#b82424';
+      ctx.fillRect(0, 0, 64, 24);
+      ctx.fillStyle = '#1f1d1b';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('SMOKES', 32, 46);
+    });
+    addPart(g, new THREE.BoxGeometry(0.08, 0.12, 0.04), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }), 0, 0.06, 0);
+  } else if (kind === 'beer') {
+    itemName = 'Beer 6-Pack';
+    addPart(g, new THREE.BoxGeometry(0.20, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0x3b4d2b, roughness: 0.85 }), 0, 0.07, 0);
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xd9a426, metalness: 0.7, roughness: 0.3 });
+    for (const bx of [-0.05, 0, 0.05]) {
+      for (const bz of [-0.03, 0.03]) {
+        addPart(g, new THREE.CylinderGeometry(0.018, 0.022, 0.06, 6), new THREE.MeshStandardMaterial({ color: 0x4a2c12 }), bx, 0.16, bz);
+        addPart(g, new THREE.CylinderGeometry(0.016, 0.016, 0.012, 6), capMat, bx, 0.195, bz);
+      }
+    }
+  } else if (kind === 'milk') {
+    itemName = 'Milk Jug';
+    addPart(g, new THREE.BoxGeometry(0.14, 0.21, 0.14), new THREE.MeshStandardMaterial({ color: 0xe6e8e4, roughness: 0.45 }), 0, 0.105, 0);
+    addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6), new THREE.MeshStandardMaterial({ color: 0xc9322c }), 0.03, 0.225, 0.03);
+  } else {
+    itemName = 'Cola Bottle';
+    addPart(g, new THREE.CylinderGeometry(0.045, 0.048, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x2a1410, roughness: 0.3 }), 0, 0.09, 0);
+    addPart(g, new THREE.CylinderGeometry(0.046, 0.046, 0.06, 8), new THREE.MeshStandardMaterial({ color: 0xb82424 }), 0, 0.09, 0);
+    addPart(g, new THREE.CylinderGeometry(0.018, 0.02, 0.04, 6), new THREE.MeshStandardMaterial({ color: 0xd8322c }), 0, 0.20, 0);
+  }
+
+  g.userData.itemName = itemName;
+  return g;
+}
+
+export function createGenerator() {
+  const g = new THREE.Group();
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x5c5c56, roughness: 0.95 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4d4a2c, metalness: 0.4, roughness: 0.65 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x222628, metalness: 0.65, roughness: 0.4 });
+  const rustMat = new THREE.MeshStandardMaterial({ color: 0x5c3622, roughness: 0.85 });
+
+  const gaugeTex = makeCanvasTex(128, 64, (ctx) => {
+    ctx.fillStyle = '#181c1e';
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.strokeStyle = '#e6a23c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(3, 3, 122, 58);
+    ctx.fillStyle = '#d8e0d8';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText('VOLTS', 14, 22);
+    ctx.fillStyle = '#58b970';
+    ctx.fillRect(14, 30, 36, 18);
+    ctx.fillStyle = '#ff3b3b';
+    ctx.fillRect(80, 16, 28, 32);
+  });
+
+  // Concrete pad
+  addPart(g, new THREE.BoxGeometry(2.2, 0.14, 1.7), concreteMat, 0, 0.07, 0);
+  // Main ribbed diesel housing
+  addPart(g, new THREE.BoxGeometry(1.75, 1.05, 1.18), bodyMat, 0, 0.66, 0);
+  // Front radiator grille
+  addPart(g, new THREE.BoxGeometry(0.95, 0.72, 0.06), darkSteel, 0, 0.66, -0.60);
+  // Top cylindrical fuel tank + red cap
+  addPart(g, new THREE.CylinderGeometry(0.24, 0.24, 1.35, 10), rustMat, -0.1, 1.32, 0.12, 0, 0, Math.PI / 2);
+  addPart(g, new THREE.CylinderGeometry(0.06, 0.06, 0.08, 8), new THREE.MeshStandardMaterial({ color: 0xc9322c }), -0.45, 1.56, 0.12);
+  // Twin vertical exhaust stacks
+  for (const ex of [0.55, 0.72]) {
+    addPart(g, new THREE.CylinderGeometry(0.055, 0.065, 0.72, 8), darkSteel, ex, 1.50, -0.25);
+  }
+  // Control panel on south-facing side (+Z)
+  addPart(g, new THREE.BoxGeometry(0.68, 0.44, 0.06), darkSteel, 0.25, 0.78, 0.61);
+  addPart(g, new THREE.PlaneGeometry(0.58, 0.32), new THREE.MeshStandardMaterial({ map: gaugeTex }), 0.25, 0.78, 0.645, 0, 0, 0, false);
+
+  // Glowing power status beacon on top
+  const indicatorMat = new THREE.MeshBasicMaterial({ color: 0x58b970 });
+  const beacon = addPart(g, new THREE.SphereGeometry(0.20, 8, 8), indicatorMat, 0.55, 1.38, 0.35, 0, 0, 0, false);
+  g.userData.indicatorMat = indicatorMat;
+  g.userData.beacon = beacon;
+
+  return g;
+}

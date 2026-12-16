@@ -4,10 +4,10 @@ const SETTINGS_KEY = 'mile51_settings_v1';
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { invertY: true, brightness: 1.25 };
-    return { invertY: true, brightness: 1.25, ...JSON.parse(raw) };
+    if (!raw) return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0 };
+    return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0, ...JSON.parse(raw) };
   } catch {
-    return { invertY: true, brightness: 1.25 };
+    return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0 };
   }
 }
 
@@ -31,6 +31,12 @@ export function setBrightness(val) {
   settings.brightness = Math.max(0.6, Math.min(2.4, Number(val) || 1.25));
   saveSettings();
   return settings.brightness;
+}
+
+export function setMouseSensitivity(val) {
+  settings.mouseSensitivity = Math.max(0.25, Math.min(2.5, Number(val) || 1.0));
+  saveSettings();
+  return settings.mouseSensitivity;
 }
 
 export const EMPLOYEE_ID = '5446';
@@ -131,7 +137,8 @@ export function createInitialState() {
     clockedIn: false,
     cleanerCallsUsedToday: 0,
     selectedSlot: 0,
-    slots: [null, null, null],
+    slots: [null, null, null, null, null],
+    gunRack: [],
     ownedWeapons: [],
     freezerSpecimens: [],
     dayLedger: [],
@@ -184,7 +191,7 @@ export function resetStateForNewGame(startDay = 1) {
     fresh.ownedWeapons.push('aa12');
   }
   if (startDay === 25) {
-    fresh.slots = [createWeaponItem('tranq'), null, null];
+    fresh.slots = [createWeaponItem('tranq'), null, null, null, null];
   }
   Object.assign(gameState, fresh);
 }
@@ -205,6 +212,7 @@ export function snapshotForDayStart() {
     civicFuel: gameState.civicFuel,
     researchFavor: gameState.researchFavor,
     ownedWeapons: gameState.ownedWeapons,
+    gunRack: gameState.gunRack,
     slots: gameState.slots.map((s) => (s && (s.type === 'weapon' || s.type === 'bag') ? s : null)),
   }));
 }
@@ -225,7 +233,8 @@ export function restoreFromDayStart(snap) {
     civicFuel: snap.civicFuel ?? 100,
     researchFavor: snap.researchFavor ?? 0,
     ownedWeapons: [...snap.ownedWeapons],
-    slots: JSON.parse(JSON.stringify(snap.slots)),
+    gunRack: JSON.parse(JSON.stringify(snap.gunRack || [])),
+    slots: Array.from({ length: 5 }, (_, i) => (snap.slots && snap.slots[i] ? JSON.parse(JSON.stringify(snap.slots[i])) : null)),
   });
 }
 
@@ -246,6 +255,7 @@ export function saveGame() {
       civicFuel: gameState.civicFuel,
       researchFavor: gameState.researchFavor,
       ownedWeapons: gameState.ownedWeapons,
+      gunRack: gameState.gunRack,
       slots: gameState.slots,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -266,6 +276,8 @@ export function loadSavedGame() {
     gameState.dayLedger = [];
     gameState.powerOut = false;
     gameState.inVehicle = false;
+    gameState.gunRack = Array.isArray(data.gunRack) ? data.gunRack : [];
+    gameState.slots = Array.from({ length: 5 }, (_, i) => (data.slots && data.slots[i] ? data.slots[i] : null));
     return true;
   } catch {
     return false;

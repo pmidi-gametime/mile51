@@ -214,6 +214,30 @@ export function createTextures() {
     gCtx.fill();
   }
 
+  // 14. Gross bathroom floor mess decal
+  const bathMessC = makeCanvas(128, 128);
+  const bmCtx = bathMessC.getContext('2d');
+  bmCtx.clearRect(0, 0, 128, 128);
+  // Sickly yellow-brown puddle rings
+  for (let i = 0; i < 6; i++) {
+    bmCtx.fillStyle = `rgba(${105 + Math.floor(Math.random() * 30)}, ${92 + Math.floor(Math.random() * 20)}, 24, 0.52)`;
+    bmCtx.beginPath();
+    bmCtx.arc(36 + Math.random() * 56, 36 + Math.random() * 56, 16 + Math.random() * 22, 0, Math.PI * 2);
+    bmCtx.fill();
+  }
+  // Dark brown/olive splatters & streaks
+  for (let i = 0; i < 28; i++) {
+    bmCtx.fillStyle = i % 2 === 0 ? 'rgba(58, 42, 18, 0.86)' : 'rgba(68, 72, 26, 0.78)';
+    bmCtx.beginPath();
+    bmCtx.arc(22 + Math.random() * 84, 22 + Math.random() * 84, 2 + Math.random() * 8, 0, Math.PI * 2);
+    bmCtx.fill();
+  }
+  // Wet highlights
+  for (let i = 0; i < 10; i++) {
+    bmCtx.fillStyle = 'rgba(210, 200, 130, 0.35)';
+    bmCtx.fillRect(30 + Math.random() * 68, 30 + Math.random() * 68, 4, 2);
+  }
+
   return {
     floor: loadTileTexture('assets/textures/floor_linoleum.jpg', 5, 4, floorC),
     wall: loadTileTexture('assets/textures/wall_cinderblock.jpg', 3, 1, wallC),
@@ -226,6 +250,7 @@ export function createTextures() {
     asphalt: toTex(aspC, 6, 4),
     sign: toTex(signC, 1, 1),
     mess: toTex(messC, 1, 1),
+    bathMess: toTex(bathMessC, 1, 1),
     neonOpen: toTex(neonC, 1, 1),
     floorGrime: toTex(grimeC, 1, 1),
   };
@@ -346,6 +371,16 @@ export function loadSpriteTexture(url, opts = {}) {
       }
     }
 
+    if (opts.silhouetteBlack) {
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 0) {
+          d[i] = 0;
+          d[i + 1] = 0;
+          d[i + 2] = 0;
+        }
+      }
+    }
+
     if (opts.tint) {
       const [tr, tg, tb] = opts.tint;
       for (let i = 0; i < d.length; i += 4) {
@@ -353,6 +388,46 @@ export function loadSpriteTexture(url, opts = {}) {
           d[i] = Math.min(255, Math.round(d[i] * tr));
           d[i + 1] = Math.min(255, Math.round(d[i + 1] * tg));
           d[i + 2] = Math.min(255, Math.round(d[i + 2] * tb));
+        }
+      }
+    }
+
+    if (opts.backView) {
+      // Mirror horizontally & turn face/front torso into back-of-head & solid jacket back
+      const headMaxY = Math.round(dy + dh * 0.22);
+      const torsoMaxY = Math.round(dy + dh * 0.56);
+      const midX0 = Math.round(dx + dw * 0.41);
+      const midX1 = Math.round(dx + dw * 0.59);
+      const sampleColX = Math.round(dx + dw * 0.34);
+
+      const copy = new Uint8ClampedArray(d);
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const dst = (y * SIZE + x) * 4;
+          const src = (y * SIZE + (SIZE - 1 - x)) * 4;
+          d[dst] = copy[src];
+          d[dst + 1] = copy[src + 1];
+          d[dst + 2] = copy[src + 2];
+          d[dst + 3] = copy[src + 3];
+        }
+      }
+      for (let y = dy; y < dy + dh; y++) {
+        const sIdx = (y * SIZE + sampleColX) * 4;
+        for (let x = dx; x < dx + dw; x++) {
+          const i = (y * SIZE + x) * 4;
+          if (d[i + 3] === 0) continue;
+          if (y < headMaxY && d[i] > d[i + 2] + 15 && d[i] > 70) {
+            d[i] = 38;
+            d[i + 1] = 30;
+            d[i + 2] = 25;
+          } else if (y >= headMaxY && y < torsoMaxY && x >= midX0 && x <= midX1 && d[sIdx + 3] > 0) {
+            d[i] = Math.round(d[sIdx] * 0.92);
+            d[i + 1] = Math.round(d[sIdx + 1] * 0.92);
+            d[i + 2] = Math.round(d[sIdx + 2] * 0.92);
+          }
+          d[i] = Math.round(d[i] * 0.86);
+          d[i + 1] = Math.round(d[i + 1] * 0.86);
+          d[i + 2] = Math.round(d[i + 2] * 0.86);
         }
       }
     }
