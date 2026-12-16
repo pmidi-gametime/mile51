@@ -817,29 +817,40 @@ button {
   inset: 0;
   z-index: 9;
   opacity: 0;
+  image-rendering: pixelated;
 }
 #slash-overlay svg {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 0 10px rgba(255, 30, 30, 0.85));
+  filter: drop-shadow(0 0 8px rgba(255, 20, 20, 0.9));
 }
 #slash-overlay.flip svg {
   transform: scaleX(-1);
 }
 #slash-overlay.active {
-  animation: clawSlash 0.28s ease-out forwards;
+  animation: clawSlash 0.32s steps(6, end) forwards;
 }
 @keyframes clawSlash {
   0% {
     opacity: 0;
     clip-path: inset(0 100% 100% 0);
   }
-  28% {
+  25% {
     opacity: 1;
     clip-path: inset(0 0 0 0);
+    transform: translate(0, 0);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(-4px, 3px);
+  }
+  60% {
+    opacity: 0.75;
+    transform: translate(3px, -2px);
   }
   100% {
     opacity: 0;
     clip-path: inset(0 0 0 0);
+    transform: translate(0, 0);
   }
 }
