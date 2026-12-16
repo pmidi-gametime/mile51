@@ -1044,6 +1044,7 @@ export class DayDirector {
     this.world.setStorePower(true);
     sound.pickup();
     this.chores.completeChore('generator');
+    if (gameState.day === 5) this.flags.add('d5_generator_restarted');
 
     if (gameState.day === 10 && !this.flags.has('d10_ambush')) {
       this.flags.add('d10_ambush');
@@ -1224,7 +1225,7 @@ export class DayDirector {
   isDayReadyToClockOut() {
     if (!gameState.clockedIn || gameState.day === 25) return false;
     const day1Ready = gameState.day !== 1 || (this.flags.has('d1_cleaner') && this.day1CustomersSpawned >= 4);
-    const day5Ready = gameState.day !== 5 || this.flags.has('d5_blackout');
+    const day5Ready = gameState.day !== 5 || this.flags.has('d5_generator_restarted');
     const day10Ready = gameState.day !== 10 || (this.flags.has('d10_blackout') && this.flags.has('d10_ambush'));
     return (
       day1Ready &&

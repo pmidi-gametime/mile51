@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js?v=2';
-import { DayDirector } from './days.js?v=9';
+import { DayDirector } from './days.js?v=10';
 import { EntityManager } from './entities.js?v=17';
 import { PlayerController } from './player.js?v=10';
 import {
