@@ -42,6 +42,7 @@ export class UIController {
       hotbarSlots: Array.from(document.querySelectorAll('.hotbar-slot')),
       pointerHint: document.getElementById('pointer-hint'),
       damageFlash: document.getElementById('damage-flash'),
+      slashOverlay: document.getElementById('slash-overlay'),
       glitchOverlay: document.getElementById('glitch-overlay'),
       phoneModal: document.getElementById('phone-modal'),
       phoneEmpLabel: document.getElementById('phone-emp-label'),
@@ -77,6 +78,14 @@ export class UIController {
   flashDamage() {
     this.el.damageFlash.classList.add('active');
     setTimeout(() => this.el.damageFlash.classList.remove('active'), 180);
+    if (this.el.slashOverlay) {
+      const s = this.el.slashOverlay;
+      s.classList.remove('active');
+      s.classList.toggle('flip', Math.random() < 0.5);
+      void s.offsetWidth;
+      s.classList.add('active');
+      setTimeout(() => s.classList.remove('active'), 300);
+    }
   }
 
   triggerGlitchVisual() {

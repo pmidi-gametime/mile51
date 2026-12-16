@@ -23,6 +23,8 @@ export class PlayerController {
     this.recoilPitch = 0;
     this.muzzleTimer = 0;
     this.reloadAnim = 0;
+    this.hitPunchTimer = 0;
+    this.hitPunchDir = 1;
 
     // Built-in flashlight
     this.flashlight = new THREE.SpotLight(0xfff5dc, 0, 38, Math.PI / 5.0, 0.45, 1.0);
@@ -264,6 +266,9 @@ export class PlayerController {
     this.pitch = 0;
     this.roll = 0;
     this.stamina = 100;
+    if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
     this.syncCamera();
   }
 
@@ -300,12 +305,18 @@ export class PlayerController {
     }
   }
 
+  triggerHitPunch() {
+    this.hitPunchTimer = 0.24;
+    this.hitPunchDir = Math.random() < 0.5 ? 1 : -1;
+  }
+
   syncCamera() {
     this.camera.position.copy(this.position);
     this.camera.rotation.order = 'YXZ';
+    const punch = this.hitPunchTimer > 0 ? Math.sin((this.hitPunchTimer / 0.24) * Math.PI) : 0;
     this.camera.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch;
-    this.camera.rotation.z = this.roll;
+    this.camera.rotation.x = this.pitch - punch * 0.05;
+    this.camera.rotation.z = this.roll + this.hitPunchDir * punch * 0.16;
   }
 
   isPositionClear(x, z) {
@@ -331,7 +342,10 @@ export class PlayerController {
       if (this.isPositionClear(nx, nz)) {
         this.position.x = nx;
         this.position.z = nz;
-        this.syncCamera();
+        if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
+    this.syncCamera();
         return true;
       }
     }
@@ -399,6 +413,9 @@ export class PlayerController {
     const civic = this.world.meshes.civic;
     this.position.set(civic.position.x, 1.5, civic.position.z);
     this.yaw = civic.rotation.y;
+    if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
     this.syncCamera();
   }
 
@@ -407,12 +424,18 @@ export class PlayerController {
     this.viewmodel.visible = true;
     const civic = this.world.meshes.civic;
     this.position.set(civic.position.x - 1.6, 1.65, civic.position.z);
+    if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
     this.syncCamera();
   }
 
   update(dt, extraInteractables = []) {
     if (!this.isLocked) {
-      this.syncCamera();
+      if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
+    this.syncCamera();
       return;
     }
 
@@ -448,7 +471,10 @@ export class PlayerController {
         this.vehicleSpeed = 0;
       }
       this.position.set(civic.position.x, 1.55, civic.position.z);
-      this.syncCamera();
+      if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
+    this.syncCamera();
       this.currentInteractTarget = null;
       return;
     }
@@ -483,6 +509,9 @@ export class PlayerController {
       this.position.z += stepZ;
     }
 
+    if (this.hitPunchTimer > 0) {
+      this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
+    }
     this.syncCamera();
     this.updateViewmodel(dt, moving);
     this.updateInteractTarget(extraInteractables);

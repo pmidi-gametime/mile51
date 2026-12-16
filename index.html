@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MILE 51 — Midnight / Mile Marker</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
   <script type="importmap">
     {
       "imports": {
@@ -18,6 +18,12 @@
     <canvas id="webgl-canvas"></canvas>
     <div id="crt-overlay"></div>
     <div id="damage-flash"></div>
+    <div id="slash-overlay">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path d="M12,18 L86,74 M18,8 L92,64 M6,30 L78,86" stroke="#ff2a2a" stroke-width="5.5" stroke-linecap="round" fill="none" />
+        <path d="M12,18 L86,74 M18,8 L92,64 M6,30 L78,86" stroke="#ffd6d6" stroke-width="2" stroke-linecap="round" fill="none" />
+      </svg>
+    </div>
     <div id="glitch-overlay"></div>
     <div id="sanity-fx"></div>
     <div id="thermal-overlay" class="hidden"></div>

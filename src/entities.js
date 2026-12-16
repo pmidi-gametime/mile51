@@ -1327,8 +1327,15 @@ export class EntityManager {
 
         if (e.state === 'active') {
           if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
+          if (e.attackAnimTimer > 0) e.attackAnimTimer -= dt;
           if (e.standPlane) {
-            e.standPlane.material.color.setHex(e.hitFlashTimer > 0 ? 0xff4444 : 0xffffff);
+            if (e.hitFlashTimer > 0) {
+              e.standPlane.material.color.setHex(0xff4444);
+            } else if (e.attackAnimTimer > 0) {
+              e.standPlane.material.color.setHex(0xffb8b8);
+            } else {
+              e.standPlane.material.color.setHex(0xffffff);
+            }
           }
           if (e.isMimic && !e.mimicRevealed) {
             this.revealMimic(e);
@@ -1460,7 +1467,11 @@ export class EntityManager {
           const bob = Math.sin(stepped * 16) * 0.06;
           e.mesh.position.y = Math.max(0, bob);
           if (e.standPlane) {
-            if (e.aiPhase === 'pause' || e.aiPhase === 'stutter_charge' || e.aiPhase === 'burst') {
+            if (e.attackAnimTimer > 0) {
+              const p = e.attackAnimTimer / 0.30;
+              e.standPlane.rotation.z = (e.slashDir || 1) * Math.sin(p * Math.PI * 1.5) * 0.28;
+              e.mesh.scale.set(1.28, 1.24, 1);
+            } else if (e.aiPhase === 'pause' || e.aiPhase === 'stutter_charge' || e.aiPhase === 'burst') {
               e.standPlane.rotation.z = (Math.sin(stepped * 47) > 0.3 ? 1 : -1) * 0.09;
               const flip = (e.aiPhase === 'burst' || e.aiPhase === 'stutter_charge') && Math.sin(stepped * 24) > 0 ? -1 : 1;
               e.standPlane.scale.x = Math.abs(e.standPlane.scale.x) * flip;
@@ -1515,13 +1526,17 @@ export class EntityManager {
             e.targetType = 'player';
             e.aiPhase = 'burst';
             e.aiTimer = 1.0;
+            e.attackAnimTimer = 0.30;
+            e.slashDir = Math.random() < 0.5 ? 1 : -1;
             sound.playerHit();
             if (this.onMonsterKilledCustomer) this.onMonsterKilledCustomer(targetObj);
           } else {
             e.attackCooldown -= dt;
             if (e.attackCooldown <= 0) {
               e.attackCooldown = 1.05;
-              e.mesh.scale.set(1.15, 1.15, 1);
+              e.attackAnimTimer = 0.30;
+              e.slashDir = Math.random() < 0.5 ? 1 : -1;
+              e.mesh.scale.set(1.28, 1.24, 1);
               sound.playerHit();
               this.onDamageFlash();
               const dead = applyDamageToPlayer(e.damage);

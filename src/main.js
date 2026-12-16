@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js?v=2';
 import { DayDirector } from './days.js?v=10';
-import { EntityManager } from './entities.js?v=17';
-import { PlayerController } from './player.js?v=10';
+import { EntityManager } from './entities.js?v=18';
+import { PlayerController } from './player.js?v=11';
 import {
   addCash,
   ARMORY_CATALOG,
@@ -25,7 +25,7 @@ import {
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
 import { createTextures } from './textures.js?v=10';
-import { UIController } from './ui.js?v=3';
+import { UIController } from './ui.js?v=4';
 import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
 
@@ -143,6 +143,7 @@ const entities = new EntityManager(
   onPlayerDeath,
   () => {
     ui.flashDamage();
+    player.triggerHitPunch();
     if (ENABLE_SANITY) gameState.sanity = Math.max(0, gameState.sanity - 7);
   },
   (ent) => director.onCustomerKilled(ent),
