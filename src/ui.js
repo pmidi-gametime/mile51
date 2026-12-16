@@ -19,6 +19,7 @@ export class UIController {
       valSanity: document.getElementById('val-sanity'),
       barStamina: document.getElementById('bar-stamina'),
       statusFlashlight: document.getElementById('status-flashlight'),
+      hudEmpId: document.getElementById('hud-emp-id'),
       statusCleaner: document.getElementById('status-cleaner'),
       statusVehicle: document.getElementById('status-vehicle'),
       armoryModal: document.getElementById('armory-modal'),
@@ -43,6 +44,7 @@ export class UIController {
       damageFlash: document.getElementById('damage-flash'),
       glitchOverlay: document.getElementById('glitch-overlay'),
       phoneModal: document.getElementById('phone-modal'),
+      phoneEmpLabel: document.getElementById('phone-emp-label'),
       inputEmpId: document.getElementById('input-emp-id'),
       phoneCallsLeft: document.getElementById('phone-calls-left'),
       fridgeModal: document.getElementById('fridge-modal'),
@@ -118,6 +120,9 @@ export class UIController {
 
     this.el.statusFlashlight.textContent = `FLASHLIGHT: ${player.flashlightOn ? 'ON' : 'OFF'} [F]`;
     this.el.statusFlashlight.classList.toggle('on', player.flashlightOn);
+    const empId = gameState.employeeId || EMPLOYEE_ID;
+    if (this.el.hudEmpId) this.el.hudEmpId.textContent = `ID: ${empId}`;
+    if (this.el.phoneEmpLabel) this.el.phoneEmpLabel.innerHTML = `EMPLOYEE ID CODE (ON CARD: <b>${empId}</b>)`;
     const callsLeft = Math.max(0, 1 - gameState.cleanerCallsUsedToday);
     this.el.statusCleaner.textContent = `CLEANER: ${callsLeft} CALL LEFT`;
     this.el.phoneCallsLeft.textContent = `${callsLeft} CALL LEFT TODAY`;
@@ -189,6 +194,6 @@ export class UIController {
   }
 
   validateEmployeeId() {
-    return this.el.inputEmpId.value.trim() === EMPLOYEE_ID;
+    return this.el.inputEmpId.value.trim() === (gameState.employeeId || EMPLOYEE_ID);
   }
 }

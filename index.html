@@ -126,7 +126,7 @@
         </div>
         <div class="slot-free-row">
           <span id="status-flashlight" class="chip">FLASHLIGHT: OFF [F]</span>
-          <span class="chip">ID: 5446</span>
+          <span id="hud-emp-id" class="chip">ID: 5446</span>
           <span id="status-cleaner" class="chip">CLEANER: 1 CALL LEFT</span>
           <span id="status-vehicle" class="chip hidden">FUEL: 100% [E] EXIT</span>
         </div>
@@ -182,6 +182,23 @@
       <div id="pointer-hint" class="pointer-hint">CLICK SCREEN TO LOCK MOUSE &amp; PLAY</div>
     </div>
 
+    <!-- DAY 1 EMPLOYEE ID SETUP MODAL -->
+    <div id="emp-setup-modal" class="modal hidden">
+      <div class="modal-card compact">
+        <div class="modal-header">
+          <span>NEW HIRE ONBOARDING — SET EMPLOYEE ID</span>
+        </div>
+        <div class="modal-body">
+          <p class="muted-note">Enter a new 4-digit Employee ID code. You will use this code every shift to clock in and out on the Wall Phone.</p>
+          <div class="phone-row">
+            <input id="input-new-emp-id" type="text" maxlength="4" inputmode="numeric" placeholder="4-digit code (e.g. 5446)" />
+            <button id="btn-save-emp-id" class="btn-primary">SAVE EMPLOYEE ID</button>
+          </div>
+          <div id="emp-setup-error" class="muted-note" style="color: #ff8e8e;"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- STORE PHONE MODAL -->
     <div id="phone-modal" class="modal hidden">
       <div class="modal-card">
@@ -191,7 +208,7 @@
         </div>
         <div class="modal-body">
           <div class="phone-section">
-            <label for="input-emp-id">EMPLOYEE ID CODE (ON CARD: <b>5446</b>)</label>
+            <label id="phone-emp-label" for="input-emp-id">EMPLOYEE ID CODE (ON CARD: <b>5446</b>)</label>
             <div class="phone-row">
               <input id="input-emp-id" type="text" maxlength="6" placeholder="5446" />
               <button id="btn-clock-in" class="btn-primary">CLOCK IN</button>

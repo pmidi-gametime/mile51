@@ -393,12 +393,13 @@ export function loadSpriteTexture(url, opts = {}) {
     }
 
     if (opts.backView) {
-      // Mirror horizontally & turn face/front torso into back-of-head & solid jacket back
+      // Mirror horizontally & turn face/front torso into shaded back-of-head & 2D-patched jacket back
       const headMaxY = Math.round(dy + dh * 0.22);
       const torsoMaxY = Math.round(dy + dh * 0.56);
       const midX0 = Math.round(dx + dw * 0.41);
       const midX1 = Math.round(dx + dw * 0.59);
-      const sampleColX = Math.round(dx + dw * 0.34);
+      const patchOriginX = Math.round(dx + dw * 0.28);
+      const patchW = Math.max(4, Math.round(dw * 0.12));
 
       const copy = new Uint8ClampedArray(d);
       for (let y = 0; y < SIZE; y++) {
@@ -411,23 +412,30 @@ export function loadSpriteTexture(url, opts = {}) {
           d[dst + 3] = copy[src + 3];
         }
       }
+      const mirrored = new Uint8ClampedArray(d);
       for (let y = dy; y < dy + dh; y++) {
-        const sIdx = (y * SIZE + sampleColX) * 4;
         for (let x = dx; x < dx + dw; x++) {
           const i = (y * SIZE + x) * 4;
           if (d[i + 3] === 0) continue;
-          if (y < headMaxY && d[i] > d[i + 2] + 15 && d[i] > 70) {
-            d[i] = 38;
-            d[i + 1] = 30;
-            d[i + 2] = 25;
-          } else if (y >= headMaxY && y < torsoMaxY && x >= midX0 && x <= midX1 && d[sIdx + 3] > 0) {
-            d[i] = Math.round(d[sIdx] * 0.92);
-            d[i + 1] = Math.round(d[sIdx + 1] * 0.92);
-            d[i + 2] = Math.round(d[sIdx + 2] * 0.92);
+          const r = mirrored[i], g = mirrored[i + 1], b = mirrored[i + 2];
+          if (y < headMaxY && r > b + 15 && r > 70) {
+            // Preserve natural head shading with warm dark-brown hair tone
+            const shade = 0.55 + ((r + g + b) / 765) * 0.55;
+            d[i] = Math.min(255, Math.round(88 * shade));
+            d[i + 1] = Math.min(255, Math.round(72 * shade));
+            d[i + 2] = Math.min(255, Math.round(58 * shade));
+          } else if (y >= headMaxY && y < torsoMaxY && x >= midX0 && x <= midX1) {
+            const srcX = patchOriginX + ((x - midX0) % patchW);
+            const sIdx = (y * SIZE + srcX) * 4;
+            if (mirrored[sIdx + 3] > 0) {
+              d[i] = mirrored[sIdx];
+              d[i + 1] = mirrored[sIdx + 1];
+              d[i + 2] = mirrored[sIdx + 2];
+            }
           }
-          d[i] = Math.round(d[i] * 0.86);
-          d[i + 1] = Math.round(d[i + 1] * 0.86);
-          d[i + 2] = Math.round(d[i + 2] * 0.86);
+          d[i] = Math.round(d[i] * 0.88);
+          d[i + 1] = Math.round(d[i + 1] * 0.88);
+          d[i + 2] = Math.round(d[i + 2] * 0.88);
         }
       }
     }

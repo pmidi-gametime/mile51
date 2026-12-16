@@ -114,6 +114,7 @@ export function createTrashBagItem() {
 export function createInitialState() {
   return {
     day: 1,
+    employeeId: '5446',
     cash: 0,
     health: 100,
     maxHealth: 100,
@@ -199,6 +200,7 @@ export function resetStateForNewGame(startDay = 1) {
 export function snapshotForDayStart() {
   return JSON.parse(JSON.stringify({
     day: gameState.day,
+    employeeId: gameState.employeeId,
     cash: gameState.cash,
     armor: gameState.armor,
     sanity: gameState.sanity,
@@ -220,6 +222,7 @@ export function snapshotForDayStart() {
 export function restoreFromDayStart(snap) {
   Object.assign(gameState, createInitialState(), {
     day: snap.day,
+    employeeId: snap.employeeId || '5446',
     cash: snap.cash,
     armor: snap.armor,
     sanity: snap.sanity,
@@ -242,6 +245,7 @@ export function saveGame() {
   try {
     const payload = {
       day: gameState.day,
+      employeeId: gameState.employeeId,
       cash: gameState.cash,
       armor: gameState.armor,
       sanity: gameState.sanity,
@@ -276,6 +280,7 @@ export function loadSavedGame() {
     gameState.dayLedger = [];
     gameState.powerOut = false;
     gameState.inVehicle = false;
+    gameState.employeeId = data.employeeId || '5446';
     gameState.gunRack = Array.isArray(data.gunRack) ? data.gunRack : [];
     gameState.slots = Array.from({ length: 5 }, (_, i) => (data.slots && data.slots[i] ? data.slots[i] : null));
     return true;

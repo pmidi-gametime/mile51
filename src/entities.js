@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
-import { loadSpriteTexture } from './textures.js?v=8';
+import { loadSpriteTexture } from './textures.js?v=9';
 
 export const USE_CUSTOMER_SPRITES = true;
 
