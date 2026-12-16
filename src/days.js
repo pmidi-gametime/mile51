@@ -146,7 +146,7 @@ export class DayDirector {
     this.choreHistory = ['restock'];
     this.usedChoreTypesToday = new Set(day === 10 ? ['restock', 'trash'] : ['restock']);
     this.choreSeq = 1;
-    this.extraChoresRemaining = day === 1 ? 2 : day === 9 || day >= 15 ? 0 : day === 10 ? 1 : 2;
+    this.extraChoresRemaining = day === 1 ? 2 : day === 5 || day === 9 || day >= 15 ? 0 : day === 10 ? 1 : 2;
     this.pendingChoreTimers = 0;
     this.pendingMonsterSpawns = 0;
     this.deferredChoreCount = 0;
@@ -934,7 +934,7 @@ export class DayDirector {
       }, 9000);
     }
 
-    if (d === 5 && !this.flags.has('d5_blackout') && (choreId === 'restock_2' || choreId === 'restock_2_done')) {
+    if (d === 5 && !this.flags.has('d5_blackout') && choreId.endsWith('_done')) {
       this.flags.add('d5_blackout');
       setTimeout(() => {
         if (gameState.day !== 5 || !gameState.clockedIn) return;
@@ -1221,6 +1221,27 @@ export class DayDirector {
     return gameState.slots.some((s) => s && s.id === 'bagged_specimen');
   }
 
+  isDayReadyToClockOut() {
+    if (!gameState.clockedIn || gameState.day === 25) return false;
+    const day1Ready = gameState.day !== 1 || (this.flags.has('d1_cleaner') && this.day1CustomersSpawned >= 4);
+    const day5Ready = gameState.day !== 5 || this.flags.has('d5_blackout');
+    const day10Ready = gameState.day !== 10 || (this.flags.has('d10_blackout') && this.flags.has('d10_ambush'));
+    return (
+      day1Ready &&
+      day5Ready &&
+      day10Ready &&
+      this.extraChoresRemaining === 0 &&
+      this.pendingChoreTimers === 0 &&
+      this.deferredChoreCount === 0 &&
+      this.pendingMonsterSpawns === 0 &&
+      this.chores.allChoresDone() &&
+      !this.hasActiveThreat() &&
+      !this.waitingCleanerPickup &&
+      !gameState.powerOut &&
+      this.counterCash <= 0
+    );
+  }
+
   update(dt, playerPos) {
     if (this.waitingCleanerPickup) {
       this.pickupTimer -= dt;
@@ -1243,18 +1264,7 @@ export class DayDirector {
       }
     }
 
-    const day1Ready = gameState.day !== 1 || (this.flags.has('d1_cleaner') && this.day1CustomersSpawned >= 4);
-    const readyToEndDay =
-      gameState.clockedIn &&
-      gameState.day !== 25 &&
-      day1Ready &&
-      this.extraChoresRemaining === 0 &&
-      this.pendingChoreTimers === 0 &&
-      this.deferredChoreCount === 0 &&
-      this.chores.allChoresDone() &&
-      !this.hasActiveThreat() &&
-      !this.waitingCleanerPickup &&
-      this.counterCash <= 0;
+    const readyToEndDay = this.isDayReadyToClockOut();
 
     if (gameState.day === 1 && gameState.clockedIn && !this.day1PeekDone) {
       this.day1PeekTimer -= dt;

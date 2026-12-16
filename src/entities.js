@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
-import { loadSpriteTexture } from './textures.js?v=9';
+import { loadSpriteTexture } from './textures.js?v=10';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -1016,7 +1016,7 @@ export class EntityManager {
           const toPZ = playerPos.z - e.mesh.position.z;
           const len = Math.hypot(toPX, toPZ) || 1;
           const dot = (e.facingX || 0) * (toPX / len) + (e.facingZ || 0) * (toPZ / len);
-          const wantTex = (e.state === 'idle' || dot >= -0.15) ? e.frontTex : e.backTex;
+          const wantTex = (e.state === 'idle' || dot >= -0.35) ? e.frontTex : e.backTex;
           if (e.standPlane.material.map !== wantTex) {
             e.standPlane.material.map = wantTex;
             e.standPlane.material.needsUpdate = true;
@@ -1041,7 +1041,7 @@ export class EntityManager {
             const toPZ = playerPos.z - e.mesh.position.z;
             const len = Math.hypot(toPX, toPZ) || 1;
             const dot = (e.facingX || 0) * (toPX / len) + (e.facingZ || 0) * (toPZ / len);
-            const wantTex = (e.state === 'waiting' || e.state === 'fighting' || dot >= -0.15) ? e.frontTex : e.backTex;
+            const wantTex = (e.state === 'waiting' || e.state === 'fighting' || dot >= -0.35) ? e.frontTex : e.backTex;
             if (e.standPlane.material.map !== wantTex) {
               e.standPlane.material.map = wantTex;
               e.standPlane.material.needsUpdate = true;

@@ -361,11 +361,39 @@ export function createCashStack() {
   return g;
 }
 
+function makeRackWeaponMesh(kind) {
+  const wg = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x525a60, metalness: 0.7, roughness: 0.3 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x22262a, metalness: 0.65, roughness: 0.35 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a4b28, roughness: 0.75 });
+
+  if (kind === 'tranq') {
+    addPart(wg, new THREE.BoxGeometry(0.32, 0.06, 0.05), steelMat, 0, 0.03, 0);
+    addPart(wg, new THREE.BoxGeometry(0.06, 0.12, 0.045), darkMat, -0.11, -0.04, 0, 0, 0, 0.25);
+    addPart(wg, new THREE.BoxGeometry(0.02, 0.02, 0.052), new THREE.MeshBasicMaterial({ color: 0x4dff6a }), 0.12, 0.065, 0, 0, 0, 0, false);
+  } else if (kind === 'flamethrower') {
+    addPart(wg, new THREE.BoxGeometry(0.74, 0.11, 0.08), new THREE.MeshStandardMaterial({ color: 0xc9521e, metalness: 0.45, roughness: 0.4 }), -0.05, 0, 0);
+    addPart(wg, new THREE.BoxGeometry(0.30, 0.045, 0.045), darkMat, 0.42, 0.01, 0);
+  } else if (kind === 'ar') {
+    addPart(wg, new THREE.BoxGeometry(0.62, 0.09, 0.055), darkMat, -0.04, 0.02, 0);
+    addPart(wg, new THREE.BoxGeometry(0.32, 0.03, 0.03), steelMat, 0.38, 0.03, 0);
+    addPart(wg, new THREE.BoxGeometry(0.07, 0.15, 0.04), steelMat, 0.05, -0.08, 0, 0, 0, -0.2);
+  } else if (kind === 'aa12') {
+    addPart(wg, new THREE.BoxGeometry(0.72, 0.11, 0.065), steelMat, 0, 0.02, 0);
+    addPart(wg, new THREE.CylinderGeometry(0.085, 0.085, 0.06, 10), darkMat, 0.04, -0.08, 0, Math.PI / 2, 0, 0);
+  } else {
+    // Double-barrel shotgun
+    addPart(wg, new THREE.BoxGeometry(0.70, 0.05, 0.065), steelMat, 0.15, 0.025, 0);
+    addPart(wg, new THREE.BoxGeometry(0.34, 0.085, 0.055), woodMat, -0.28, -0.01, 0, 0, 0, 0.1);
+    addPart(wg, new THREE.BoxGeometry(0.24, 0.045, 0.058), woodMat, 0.08, -0.015, 0);
+  }
+  return wg;
+}
+
 export function createGunRack() {
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b281a, roughness: 0.85 });
-  const pegMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, metalness: 0.6, roughness: 0.4 });
-  const gunMat = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.7, roughness: 0.35 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x543a26, roughness: 0.8 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a24b, metalness: 0.75, roughness: 0.3 });
 
   const headerTex = makeCanvasTex(128, 32, (ctx) => {
     ctx.fillStyle = '#1d1610';
@@ -379,21 +407,30 @@ export function createGunRack() {
     ctx.fillText('GUN RACK', 64, 22);
   });
 
-  // Wall plaque + header + horizontal notched rails
-  addPart(g, new THREE.BoxGeometry(1.5, 1.0, 0.06), woodMat, 0, 0, 0);
-  addPart(g, new THREE.PlaneGeometry(0.75, 0.18), new THREE.MeshStandardMaterial({ map: headerTex }), 0, 0.38, 0.035, 0, 0, 0, false);
-  for (const ry of [0.16, -0.04, -0.24, -0.40]) {
-    addPart(g, new THREE.BoxGeometry(1.36, 0.03, 0.08), pegMat, 0, ry, 0.04);
+  // Wall plaque + header + brass mounting brackets
+  addPart(g, new THREE.BoxGeometry(1.55, 1.05, 0.06), woodMat, 0, 0, 0);
+  addPart(g, new THREE.PlaneGeometry(0.75, 0.18), new THREE.MeshStandardMaterial({ map: headerTex }), 0, 0.41, 0.035, 0, 0, 0, false);
+
+  const slotYs = [0.20, 0.01, -0.18, -0.37];
+  const rackSlots = [];
+  for (const ry of slotYs) {
+    addPart(g, new THREE.BoxGeometry(0.05, 0.04, 0.10), brassMat, -0.34, ry - 0.04, 0.06);
+    addPart(g, new THREE.BoxGeometry(0.05, 0.04, 0.10), brassMat, 0.34, ry - 0.04, 0.06);
+    const slotGroup = new THREE.Group();
+    slotGroup.position.set(0, ry, 0.075);
+    g.add(slotGroup);
+    rackSlots.push(slotGroup);
   }
 
-  // 4 toggleable weapon silhouettes hanging on the rack
-  const rackGuns = [];
-  for (const ry of [0.22, 0.02, -0.18, -0.34]) {
-    const gun = addPart(g, new THREE.BoxGeometry(0.92, 0.07, 0.06), gunMat, 0, ry, 0.06);
-    gun.visible = false;
-    rackGuns.push(gun);
-  }
-  g.userData.rackGuns = rackGuns;
+  g.userData.updateRackWeapons = (weapons = []) => {
+    for (let i = 0; i < rackSlots.length; i++) {
+      const slot = rackSlots[i];
+      while (slot.children.length > 0) slot.remove(slot.children[0]);
+      if (i < weapons.length && weapons[i]) {
+        slot.add(makeRackWeaponMesh(weapons[i].id));
+      }
+    }
+  };
 
   return g;
 }

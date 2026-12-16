@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js?v=2';
-import { DayDirector } from './days.js?v=8';
-import { EntityManager } from './entities.js?v=16';
+import { DayDirector } from './days.js?v=9';
+import { EntityManager } from './entities.js?v=17';
 import { PlayerController } from './player.js?v=10';
 import {
   addCash,
@@ -24,9 +24,9 @@ import {
   toggleInvertY,
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
-import { createTextures } from './textures.js?v=9';
+import { createTextures } from './textures.js?v=10';
 import { UIController } from './ui.js?v=3';
-import { buildWorld } from './world.js?v=11';
+import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
 
 const canvas = document.getElementById('webgl-canvas');
@@ -309,10 +309,9 @@ world.registerInteractable('bag_stack', world.meshes.bagStack, '[E] Grab Specime
 
 function syncGunRackVisuals() {
   const rack = world.meshes.gunRack;
-  if (!rack || !rack.userData.rackGuns) return;
-  const guns = rack.userData.rackGuns;
-  for (let i = 0; i < guns.length; i++) {
-    guns[i].visible = i < gameState.gunRack.length;
+  if (!rack) return;
+  if (rack.userData.updateRackWeapons) {
+    rack.userData.updateRackWeapons(gameState.gunRack);
   }
 }
 
@@ -918,11 +917,11 @@ document.getElementById('btn-clock-out').addEventListener('click', () => {
     ui.showSubtitle('There is still an active anomaly in the store! Deal with it first.');
     return;
   }
-  ui.el.phoneModal.classList.add('hidden');
-  if (!chores.allChoresDone()) {
-    onPlayerDeath('You clocked out before finishing all shift chores!', 'SHIFT FAILED');
+  if (!director.isDayReadyToClockOut()) {
+    ui.showSubtitle('Your shift is not complete yet! Finish all chores and events before clocking out.');
     return;
   }
+  ui.el.phoneModal.classList.add('hidden');
   finishDay();
 });
 
