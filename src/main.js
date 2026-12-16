@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { ChoreManager } from './chores.js?v=2';
-import { DayDirector } from './days.js?v=10';
-import { EntityManager } from './entities.js?v=19';
-import { PlayerController } from './player.js?v=11';
+import { DayDirector } from './days.js?v=11';
+import { EntityManager } from './entities.js?v=21';
+import { PlayerController } from './player.js?v=12';
 import {
   addCash,
   ARMORY_CATALOG,
@@ -24,10 +24,11 @@ import {
   toggleInvertY,
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
-import { createTextures } from './textures.js?v=11';
+import { createTextures } from './textures.js?v=12';
 import { UIController } from './ui.js?v=4';
 import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
+import { buildFacility } from './facility.js';
 
 const canvas = document.getElementById('webgl-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -48,6 +49,7 @@ scene.add(camera);
 const textures = createTextures();
 const world = buildWorld(scene, textures, (msg) => ui.showSubtitle(msg));
 const maze = buildMaze(scene, textures);
+const facility = buildFacility(scene, textures);
 const ui = new UIController();
 const player = new PlayerController(camera, canvas, world);
 player.bindEvents();
@@ -477,6 +479,51 @@ world.registerInteractable('warehouse_drop', world.meshes.warehouseDrop, '[E] Dr
   director.onWarehouseDropInteract();
 }, 3.5);
 
+// Wire Government Containment Facility interactables (Days 16-21)
+for (const fi of facility.interactables) {
+  if (fi.id === 'fac_phone') {
+    fi.onInteract = () => {
+      mode = 'modal';
+      player.exitLock();
+      ui.el.inputEmpId.value = '';
+      ui.el.phoneModal.classList.remove('hidden');
+      setTimeout(() => ui.el.inputEmpId.focus(), 50);
+    };
+  } else if (fi.id === 'fac_armory') {
+    fi.onInteract = () => {
+      mode = 'modal';
+      player.exitLock();
+      renderArmoryModal();
+      ui.el.armoryModal.classList.remove('hidden');
+    };
+  } else if (fi.id === 'fac_minotaur_term') {
+    fi.onInteract = () => {
+      if (gameState.day === 20 && chores.hasChore('d20_files')) {
+        chores.completeChore('d20_files');
+        sound.pickup();
+        openDialogue(
+          'PROJECT MINOTAUR DOSSIER',
+          'CLASSIFIED SURGICAL LOGS',
+          `<p>You copy the encrypted Project Minotaur logs: agents who glitch too severely or ask too many questions are "retired" into forced mutation vats.</p>
+          <p>Now hit the <b>Containment Override Panel [E]</b> on the East Wing wall!</p>`
+        );
+      } else {
+        ui.showSubtitle('Facility Terminal: Clearance verified. No active files to download.');
+      }
+    };
+  } else if (fi.id === 'fac_override') {
+    fi.onInteract = () => {
+      if (gameState.day === 20 && chores.hasChore('generator')) {
+        chores.completeChore('generator');
+        sound.glitchBurst();
+        ui.showSubtitle('Containment Override triggered! Return to the Command Terminal and clock out.');
+      } else {
+        ui.showSubtitle('Containment Override Panel: Armed.');
+      }
+    };
+  }
+}
+
 // --- GAME FLOW ---
 function beginDayPlay(dayNum) {
   gameState.day = dayNum;
@@ -493,13 +540,19 @@ function beginDayPlay(dayNum) {
   const squadLbl = document.getElementById('squad-cmd-label');
   if (squadLbl) squadLbl.textContent = 'MODE: FOLLOW';
 
-  // Strip old maze colliders, enable maze only on Day 25
+  // Strip old maze & facility colliders, enable only on their respective days
+  const isFacilityDay = gameState.day >= 16 && gameState.day <= 21;
   for (let i = world.colliders.length - 1; i >= 0; i--) {
-    if (world.colliders[i].tag === 'maze_wall') world.colliders.splice(i, 1);
+    if (world.colliders[i].tag === 'maze_wall' || world.colliders[i].tag === 'facility_wall') {
+      world.colliders.splice(i, 1);
+    }
   }
   maze.group.visible = dayNum === 25;
+  facility.group.visible = isFacilityDay;
   if (dayNum === 25) {
     world.colliders.push(...maze.colliders);
+  } else if (isFacilityDay) {
+    world.colliders.push(...facility.colliders);
   }
 
   player.setFlashlight(dayNum === 25);
@@ -514,6 +567,8 @@ function beginDayPlay(dayNum) {
   syncGunRackVisuals();
   if (dayNum === 25) {
     player.resetPose(maze.spawnPos.x, maze.spawnPos.z, -Math.PI * 0.5);
+  } else if (isFacilityDay) {
+    player.resetPose(facility.spawnPos.x, facility.spawnPos.z, 0);
   } else if (dayNum === 22) {
     player.resetPose(2.5, 42.0, 0);
   } else {
@@ -558,7 +613,7 @@ function beginDayPlay(dayNum) {
 }
 
 function beginDay(dayNum) {
-  if (dayNum >= 2) {
+  if (dayNum >= 2 && !(dayNum >= 16 && dayNum <= 21) && dayNum !== 25) {
     startDayWalkIn(dayNum);
   } else {
     beginDayPlay(dayNum);
@@ -1098,7 +1153,12 @@ function animate(now) {
       finishCutscene();
     }
   } else if (mode === 'playing') {
-    player.update(dt, [...entities.getInteractables(), ...director.getCounterItemInteractables()]);
+    const extraInts = [
+      ...entities.getInteractables(),
+      ...director.getCounterItemInteractables(),
+      ...(gameState.day >= 16 && gameState.day <= 21 ? facility.interactables : []),
+    ];
+    player.update(dt, extraInts);
     entities.update(dt, player.position);
     director.update(dt, player.position);
     world.updateEffects(dt);
@@ -1242,7 +1302,8 @@ function animate(now) {
     const vhsTime = document.getElementById('vhs-time');
     if (vhsStatus) {
       const lowVis = monsterBlackoutActive || gameState.powerOut;
-      vhsStatus.textContent = lowVis ? 'CAUTION: LOW VISIBILITY' : '● REC  MILE 51';
+      const locLabel = (gameState.day >= 16 && gameState.day <= 21) ? 'AREA 51 FACILITY' : gameState.day === 25 ? 'LABYRINTH' : 'MILE 51';
+      vhsStatus.textContent = lowVis ? 'CAUTION: LOW VISIBILITY' : `● REC  ${locLabel}`;
       vhsStatus.classList.toggle('alert', lowVis);
     }
     if (vhsTime) {

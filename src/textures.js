@@ -392,6 +392,124 @@ export function loadSpriteTexture(url, opts = {}) {
       }
     }
 
+    if (opts.backView) {
+      // 1. Mirror horizontally
+      const copy = new Uint8ClampedArray(d);
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const dst = (y * SIZE + x) * 4;
+          const srcIdx = (y * SIZE + (SIZE - 1 - x)) * 4;
+          d[dst] = copy[srcIdx];
+          d[dst + 1] = copy[srcIdx + 1];
+          d[dst + 2] = copy[srcIdx + 2];
+          d[dst + 3] = copy[srcIdx + 3];
+        }
+      }
+      const src = new Uint8ClampedArray(d);
+
+      // 2. Measure actual opaque character bounds & per-row spans
+      let topY = SIZE, bottomY = 0;
+      const rowMinX = new Int16Array(SIZE).fill(SIZE);
+      const rowMaxX = new Int16Array(SIZE).fill(-1);
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (src[(y * SIZE + x) * 4 + 3] > 0) {
+            if (y < topY) topY = y;
+            if (y > bottomY) bottomY = y;
+            if (x < rowMinX[y]) rowMinX[y] = x;
+            if (x > rowMaxX[y]) rowMaxX[y] = x;
+          }
+        }
+      }
+
+      const charH = bottomY - topY;
+      if (charH > 20) {
+        // 3. Auto-detect exact neck row (narrowest row between 10% and 25% of character height)
+        let neckY = Math.round(topY + charH * 0.16);
+        let minW = SIZE;
+        const nStart = Math.round(topY + charH * 0.10);
+        const nEnd = Math.round(topY + charH * 0.25);
+        for (let y = nStart; y <= nEnd; y++) {
+          const w = rowMaxX[y] - rowMinX[y];
+          if (w > 4 && w < minW) {
+            minW = w;
+            neckY = y;
+          }
+        }
+
+        // 4. Sample character's own hair/cap color from top rows
+        let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+        for (let y = topY + 2; y <= Math.min(neckY - 2, topY + 8); y++) {
+          for (let x = rowMinX[y]; x <= rowMaxX[y]; x++) {
+            const idx = (y * SIZE + x) * 4;
+            if (src[idx + 3] > 0) {
+              sumR += src[idx];
+              sumG += src[idx + 1];
+              sumB += src[idx + 2];
+              cnt++;
+            }
+          }
+        }
+        let hairR = cnt > 0 ? Math.round(sumR / cnt) : 72;
+        let hairG = cnt > 0 ? Math.round(sumG / cnt) : 58;
+        let hairB = cnt > 0 ? Math.round(sumB / cnt) : 48;
+        // Clamp minimum brightness so hair/cap never turns into a pitch-black silhouette
+        const hairLuma = (hairR + hairG + hairB) / 3;
+        if (hairLuma < 52) {
+          const boost = 52 / Math.max(12, hairLuma);
+          hairR = Math.min(140, Math.round(hairR * boost));
+          hairG = Math.min(130, Math.round(hairG * boost));
+          hairB = Math.min(120, Math.round(hairB * boost));
+        }
+
+        // 5. Fill head (topY..neckY) with shaded hair/cap & cover upper-chest collar/tie ONLY (above elbows)
+        const chestEndY = Math.round(neckY + charH * 0.20);
+        for (let y = topY; y <= bottomY; y++) {
+          if (y <= neckY) {
+            const headT = (y - topY) / Math.max(1, neckY - topY);
+            const crownShade = 1.12 - headT * 0.40;
+            for (let x = rowMinX[y]; x <= rowMaxX[y]; x++) {
+              const i = (y * SIZE + x) * 4;
+              if (d[i + 3] === 0) continue;
+              const strand = ((x * 7 + y * 3) % 5) * 3;
+              d[i] = Math.min(255, Math.round((hairR + strand) * crownShade));
+              d[i + 1] = Math.min(255, Math.round((hairG + strand) * crownShade));
+              d[i + 2] = Math.min(255, Math.round((hairB + strand) * crownShade));
+            }
+          } else if (y <= chestEndY) {
+            const rowW = rowMaxX[y] - rowMinX[y];
+            const centerX = (rowMinX[y] + rowMaxX[y]) * 0.5;
+            const halfCover = Math.max(4, rowW * 0.16);
+            const sampleBaseX = Math.round(centerX - rowW * 0.30);
+            const patchW = Math.max(3, Math.round(rowW * 0.08));
+            for (let x = rowMinX[y]; x <= rowMaxX[y]; x++) {
+              const i = (y * SIZE + x) * 4;
+              if (d[i + 3] === 0) continue;
+              const distFromCenter = Math.abs(x - centerX);
+              if (distFromCenter <= halfCover) {
+                const sx = Math.max(rowMinX[y], Math.min(rowMaxX[y], sampleBaseX + (x % patchW)));
+                const sIdx = (y * SIZE + sx) * 4;
+                if (src[sIdx + 3] > 0) {
+                  const w = Math.min(1, (halfCover - distFromCenter) / 4);
+                  d[i] = Math.round(src[i] * (1 - w) + src[sIdx] * w);
+                  d[i + 1] = Math.round(src[i + 1] * (1 - w) + src[sIdx + 1] * w);
+                  d[i + 2] = Math.round(src[i + 2] * (1 - w) + src[sIdx + 2] * w);
+                }
+              }
+            }
+          }
+          // Subtle back-lit depth
+          for (let x = rowMinX[y]; x <= rowMaxX[y]; x++) {
+            const i = (y * SIZE + x) * 4;
+            if (d[i + 3] === 0) continue;
+            d[i] = Math.round(d[i] * 0.90);
+            d[i + 1] = Math.round(d[i + 1] * 0.90);
+            d[i + 2] = Math.round(d[i + 2] * 0.90);
+          }
+        }
+      }
+    }
+
     ctx.putImageData(imgData, 0, 0);
 
     // Subtle uncanny pale-yellow eyes for disguised Mimic variant

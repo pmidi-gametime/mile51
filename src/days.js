@@ -361,8 +361,8 @@ export class DayDirector {
       ]);
       this.showBriefing(
         'FACILITY DEPLOYMENT',
-        'DAY 18 — RETURN TO THE STORE PERIMETER',
-        `<p>A massive high-tier anomaly was tracked back to Mile 51. Sweep the perimeter with your Strike Squad—and check the counter for something the original Cleaner left behind.</p>`
+        'DAY 18 — PERIMETER BREACH',
+        `<p>A massive high-tier anomaly was tracked right outside the Facility electric fences. Sweep the perimeter yard with your Strike Squad.</p>`
       );
     } else if (day === 19) {
       this.chores.setChores([
@@ -372,18 +372,18 @@ export class DayDirector {
       this.showBriefing(
         'CONTAINMENT BREACH',
         'DAY 19 — THE UNMASKED SPECIMEN',
-        `<p>A heavily chained anomaly tore loose its bindings during extraction. Clock in to contain it—listen closely to what it says.</p>`
+        `<p>A heavily chained anomaly tore loose from the West Wing containment cell. Clock in to contain it—listen closely to what it says.</p>`
       );
     } else if (day === 20) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd20_files', label: 'Inspect Project Minotaur files (Autopsy Table [E])' },
-        { id: 'generator', label: 'Trigger Containment Override at Desert Generator [E]' },
+        { id: 'd20_files', label: 'Access Project Minotaur Terminal (East Wing [E])' },
+        { id: 'generator', label: 'Trigger Containment Override Panel [E]' },
       ]);
       this.showBriefing(
         'COVERT INFILTRATION',
         'DAY 20 — RESTRICTED SUB-LEVEL & SABOTAGE',
-        `<p>After what you saw in the van, you're accessing restricted <b>Project Minotaur</b> files at the Autopsy Lab table and triggering a containment override at the Generator.</p>`
+        `<p>After what you saw in the van, you're accessing restricted <b>Project Minotaur</b> files on the East Wing terminal and triggering the Containment Override panel.</p>`
       );
     } else if (day === 21) {
       this.chores.setChores([
@@ -721,53 +721,55 @@ export class DayDirector {
         });
       }, 3200);
     } else if (d === 16) {
-      this.entities.spawnSquad(4);
-      this.onSubtitle('Strike Squad deployed! Head outside and eliminate 3 desert anomalies.');
+      this.entities.spawnSquad(4, -140, 5.2);
+      this.onSubtitle('Strike Squad deployed! Head out the blast doors and eliminate 3 desert anomalies.');
       let kills = 0;
       const onKill = () => {
         kills += 1;
         if (kills >= 3) {
           this.chores.completeChore('d16_hunt');
-          this.onSubtitle('Sector cleared! Head back inside and clock out.');
+          this.onSubtitle('Sector cleared! Return to the Command Terminal and clock out.');
         }
       };
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -5, z: 18, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: 6, z: 22, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 1, z: 26, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -145, z: 18, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -134, z: 22, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: -140, z: 26, onDowned: onKill });
     } else if (d === 17) {
-      this.entities.spawnSquad(4);
-      this.onSubtitle('Toggle Heat Visor [V] outside and eliminate all 3 Mimics!');
+      this.entities.spawnSquad(4, -140, 5.2);
+      this.onSubtitle('Toggle Heat Visor [V] outside the blast doors and eliminate all 3 Mimics!');
       let kills = 0;
       const onKill = () => {
         kills += 1;
         if (kills >= 3) {
           this.chores.completeChore('d17_mimics');
-          this.onSubtitle('Mimic Nest cleared! Clock out on the Wall Phone.');
+          this.onSubtitle('Mimic Nest cleared! Clock out at the Command Terminal.');
         }
       };
-      for (const [mx, mz] of [[-4, 18], [5, 22], [1, 27]]) {
+      for (const [mx, mz] of [[-144, 18], [-135, 22], [-139, 27]]) {
         const m = this.entities.spawnMutant({ variant: 'Mimic', entryType: 'direct', x: mx, z: mz, onDowned: onKill });
         m.waypoints = [];
         m.state = 'active';
       }
     } else if (d === 18) {
-      this.entities.spawnSquad(4);
-      this.onSubtitle('Found the Original Cleaner\'s hidden note! A Boss Anomaly is charging!');
+      this.entities.spawnSquad(4, -140, 5.2);
+      this.onSubtitle('A Boss Anomaly is charging the Facility perimeter yard!');
       this.entities.spawnMutant({
         variant: 'Boss',
         entryType: 'direct',
-        x: 2.5,
+        x: -140,
         z: 20,
         onDowned: () => {
           this.chores.completeChore('d18_boss');
-          this.onSubtitle('Perimeter Boss down! Head inside and clock out.');
+          this.onSubtitle('Perimeter Boss down! Return inside and clock out.');
         },
       });
     } else if (d === 19) {
-      this.onSubtitle('The chained specimen tore loose! It\'s rasping human words: "...don\'t let them..."');
+      this.onSubtitle('Containment Cell breached! It\'s rasping human words: "...don\'t let them..."');
       this.entities.spawnMutant({
         variant: 'Boss',
-        entryType: 'front_door',
+        entryType: 'direct',
+        x: -146,
+        z: -3,
         onDowned: () => {
           this.chores.completeChore('d19_unmask');
           this.showBriefing(
@@ -778,24 +780,22 @@ export class DayDirector {
         },
       });
     } else if (d === 20) {
-      this.onSubtitle('Infiltrate the Autopsy Lab [E] for Project Minotaur files, then hit the Desert Generator [E]!');
-      this.world.setStorePower(false);
-      gameState.powerOut = true;
+      this.onSubtitle('Access the Project Minotaur Terminal [E] and trip the Containment Override Panel [E]!');
     } else if (d === 21) {
-      this.entities.spawnSquad(4);
-      this.onSubtitle('IT\'S A TRAP! Anomalies are surrounding your squad from every direction!');
+      this.entities.spawnSquad(4, -140, 5.2);
+      this.onSubtitle('IT\'S A TRAP! Anomalies are surrounding your squad in the Facility yard!');
       let kills = 0;
       const onKill = () => {
         kills += 1;
         if (kills >= 4) {
           this.chores.completeChore('d21_ambush');
-          this.onSubtitle('Barely survived the setup! Get back to the phone and clock out.');
+          this.onSubtitle('Barely survived the setup! Get back to the Command Terminal and clock out.');
         }
       };
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -6, z: 16, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 7, z: 18, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: 0, z: 25, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: 3, z: 14, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -146, z: 16, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: -133, z: 18, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: -140, z: 25, onDowned: onKill });
+      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -137, z: 14, onDowned: onKill });
     } else if (d === 22) {
       this.onSubtitle('Evade the roaming anomalies and reach the Armory Wardrobe inside Mile 51!');
       this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 2.5, z: 16, onDowned: () => {} });

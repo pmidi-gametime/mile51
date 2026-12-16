@@ -321,7 +321,7 @@ export class PlayerController {
 
   isPositionClear(x, z) {
     const r = this.radius;
-    if (x < -30 || x > 30 || z < -70 || z > 66) return false;
+    if (x < -190 || x > 210 || z < -70 || z > 75) return false;
     for (const c of this.world.colliders) {
       if (c.disabled) continue;
       const closestX = Math.max(c.minX, Math.min(x, c.maxX));

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
-import { loadSpriteTexture } from './textures.js?v=11';
+import { loadSpriteTexture } from './textures.js?v=12';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -19,6 +19,10 @@ const SPRITE_TEXTURES = {
   customerTrucker: loadSpriteTexture('assets/sprites/customer_trucker.png'),
   customerBalding: loadSpriteTexture('assets/sprites/customer_balding.png'),
   customerJacket: loadSpriteTexture('assets/sprites/customer_jacket.png'),
+  customerTruckerBack: loadSpriteTexture('assets/sprites/customer_trucker.png', { backView: true }),
+  customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png', { backView: true }),
+  customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png', { backView: true }),
+  cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png', { backView: true }),
 };
 
 const AMBUSH_SPOTS = [
@@ -362,7 +366,7 @@ export class EntityManager {
       isBillboard: true,
       standPlane: plane,
       frontTex: SPRITE_TEXTURES.cleaner,
-      backTex: null,
+      backTex: SPRITE_TEXTURES.cleanerBack,
       facingX: 0,
       facingZ: -1,
       mesh: group,
@@ -459,15 +463,16 @@ export class EntityManager {
     let backTex = null;
 
     if (USE_CUSTOMER_SPRITES) {
-      const pool = [
-        SPRITE_TEXTURES.customerTrucker,
-        SPRITE_TEXTURES.customerJacket,
-        SPRITE_TEXTURES.customerBalding,
+      const pairs = [
+        [SPRITE_TEXTURES.customerTrucker, SPRITE_TEXTURES.customerTruckerBack],
+        [SPRITE_TEXTURES.customerJacket, SPRITE_TEXTURES.customerJacketBack],
+        [SPRITE_TEXTURES.customerBalding, SPRITE_TEXTURES.customerBaldingBack],
       ];
-      frontTex = balding
-        ? SPRITE_TEXTURES.customerBalding
-        : pool[Math.floor(Math.random() * pool.length)];
-      backTex = null;
+      const chosen = balding
+        ? pairs[2]
+        : pairs[Math.floor(Math.random() * pairs.length)];
+      frontTex = chosen[0];
+      backTex = chosen[1];
       const bb = makeBillboardGroup(frontTex, 1.98, 1.98);
       mesh = bb.group;
       standPlane = bb.plane;
@@ -730,12 +735,12 @@ export class EntityManager {
     }
   }
 
-  spawnSquad(count = 4) {
+  spawnSquad(count = 4, baseX = 0, baseZ = 5.2) {
     const offsets = [[-1.5, 1.5], [1.5, 1.5], [-2.2, 3.0], [2.2, 3.0]];
     for (let i = 0; i < count; i++) {
       const model = makeHumanoid({ height: 1.78, shirtColor: 0x242c24, skinColor: 0xc8a484 });
       const [ox, oz] = offsets[i % offsets.length];
-      model.group.position.set(ox, 0, 5.2 + oz);
+      model.group.position.set(baseX + ox, 0, baseZ + oz);
       this.scene.add(model.group);
       this.entities.push({
         id: `trooper_${i}_${Date.now()}`,
@@ -1354,14 +1359,19 @@ export class EntityManager {
               if (e.stuckTimer >= 1.4) {
                 e.stuckTimer = 0;
                 e.waypoints = [];
-                const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
-                const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.2);
-                const pick = candidates.length > 0
-                  ? candidates[Math.floor(Math.random() * candidates.length)]
-                  : AMBUSH_SPOTS[AMBUSH_SPOTS.length - 1];
-                e.mesh.position.set(pick.x, 0, pick.z);
+                if (playerPos.x >= -60 && playerPos.x <= 60) {
+                  const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+                  const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.2);
+                  const pick = candidates.length > 0
+                    ? candidates[Math.floor(Math.random() * candidates.length)]
+                    : AMBUSH_SPOTS[AMBUSH_SPOTS.length - 1];
+                  e.mesh.position.set(pick.x, 0, pick.z);
+                  sound.glitchBurst();
+                } else {
+                  e.mesh.position.x += (playerPos.x - e.mesh.position.x) * 0.25;
+                  e.mesh.position.z += (playerPos.z - e.mesh.position.z) * 0.25;
+                }
                 e.lastPos.copy(e.mesh.position);
-                sound.glitchBurst();
               }
             } else {
               e.stuckTimer = 0;
@@ -1403,52 +1413,61 @@ export class EntityManager {
             }
 
             if (e.aiPhase === 'vanished') {
-              const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
-              const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.8);
-              const pick = candidates.length > 0
-                ? candidates[Math.floor(Math.random() * candidates.length)]
-                : AMBUSH_SPOTS[0];
-              e.mesh.position.set(pick.x, 0, pick.z);
+              if (playerPos.x < -60) {
+                e.mesh.position.set(-140 + (Math.random() - 0.5) * 14, 0, 10 + Math.random() * 14);
+              } else {
+                const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+                const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.8);
+                const pick = candidates.length > 0
+                  ? candidates[Math.floor(Math.random() * candidates.length)]
+                  : AMBUSH_SPOTS[0];
+                e.mesh.position.set(pick.x, 0, pick.z);
+              }
               e.mesh.visible = true;
               sound.monsterArrival();
               e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
-              e.aiTimer = 0.65 + Math.random() * 0.45;
+              e.aiTimer = 0.35 + Math.random() * 0.28;
             } else {
               const r = Math.random();
-              if (dist > 3.2 && r < 0.22) {
-                // Short-range glitch blink-step to flank the player
+              const inMaze = playerPos.x > 60;
+              if (!inMaze && dist > 2.4 && r < 0.28) {
+                // Fast short-range glitch blink-step to flank the player
                 const perp = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
                 const side = Math.random() < 0.5 ? 1 : -1;
-                const blinkDist = 2.6 + Math.random() * 2.2;
-                const nx = Math.max(-3.2, Math.min(7.0, e.mesh.position.x + perp.x * side * blinkDist + (Math.random() - 0.5) * 1.6));
-                const nz = Math.max(-5.2, Math.min(5.2, e.mesh.position.z + perp.z * side * blinkDist + (Math.random() - 0.5) * 1.6));
+                const blinkDist = 2.4 + Math.random() * 2.2;
+                const minX = playerPos.x < -60 ? -156 : -3.2;
+                const maxX = playerPos.x < -60 ? -124 : 7.0;
+                const minZ = playerPos.x < -60 ? -8.0 : -5.2;
+                const maxZ = playerPos.x < -60 ? 28.0 : 5.2;
+                const nx = Math.max(minX, Math.min(maxX, e.mesh.position.x + perp.x * side * blinkDist + (Math.random() - 0.5) * 1.6));
+                const nz = Math.max(minZ, Math.min(maxZ, e.mesh.position.z + perp.z * side * blinkDist + (Math.random() - 0.5) * 1.6));
                 e.mesh.position.set(nx, 0, nz);
                 sound.glitchBurst();
                 e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
-                e.aiTimer = 0.5 + Math.random() * 0.45;
-              } else if (dist > 3.5 && r < 0.36) {
+                e.aiTimer = 0.30 + Math.random() * 0.28;
+              } else if (!inMaze && dist > 3.2 && r < 0.42) {
                 e.aiPhase = 'vanished';
-                e.aiTimer = 0.8 + Math.random() * 0.9;
+                e.aiTimer = 0.55 + Math.random() * 0.45;
                 e.mesh.visible = false;
                 sound.glitchBurst();
                 continue;
-              } else if (r < 0.58) {
+              } else if (r < 0.64) {
                 e.aiPhase = 'stutter_charge';
-                e.aiTimer = 0.7 + Math.random() * 0.5;
+                e.aiTimer = 0.35 + Math.random() * 0.30;
                 sound.monsterScreech();
-              } else if (r < 0.75) {
+              } else if (r < 0.80) {
                 e.aiPhase = 'dash_flank';
                 e.flankDir = Math.random() < 0.5 ? 1 : -1;
-                e.aiTimer = 0.45 + Math.random() * 0.4;
-              } else if (r < 0.88) {
+                e.aiTimer = 0.28 + Math.random() * 0.24;
+              } else if (r < 0.93) {
                 e.aiPhase = 'burst';
-                e.aiTimer = 0.5 + Math.random() * 0.45;
-              } else if (r < 0.95) {
+                e.aiTimer = 0.30 + Math.random() * 0.28;
+              } else if (r < 0.98) {
                 e.aiPhase = 'pause';
-                e.aiTimer = 0.25 + Math.random() * 0.25;
+                e.aiTimer = 0.15 + Math.random() * 0.13;
               } else {
                 e.aiPhase = 'creep';
-                e.aiTimer = 0.8 + Math.random() * 0.6;
+                e.aiTimer = 0.40 + Math.random() * 0.25;
               }
             }
           }
@@ -1484,25 +1503,25 @@ export class EntityManager {
           if (dist > 1.35) {
             dir.normalize();
             if (e.aiPhase === 'stutter_charge') {
-              // Stop-motion horror lunge: 0.11s burst, 0.13s dead freeze
-              const cycle = e.animTime % 0.24;
-              if (cycle < 0.11) {
-                e.mesh.position.x += dir.x * 11.5 * dt;
-                e.mesh.position.z += dir.z * 11.5 * dt;
-                e.mesh.scale.set(1.12, 1.08, 1);
+              // Rapid stop-motion horror lunge: 0.08s burst, 0.08s freeze
+              const cycle = e.animTime % 0.16;
+              if (cycle < 0.08) {
+                e.mesh.position.x += dir.x * 13.5 * dt;
+                e.mesh.position.z += dir.z * 13.5 * dt;
+                e.mesh.scale.set(1.14, 1.08, 1);
               } else {
-                e.mesh.scale.set(0.95, 1.06, 1);
+                e.mesh.scale.set(0.94, 1.08, 1);
               }
             } else if (e.aiPhase === 'dash_flank') {
               const fDir = e.flankDir || 1;
               const perpX = -dir.z * fDir;
               const perpZ = dir.x * fDir;
-              e.mesh.position.x += (dir.x * 2.4 + perpX * 8.2) * dt;
-              e.mesh.position.z += (dir.z * 2.4 + perpZ * 8.2) * dt;
-              e.mesh.scale.set(1.06, 0.98, 1);
+              e.mesh.position.x += (dir.x * 3.0 + perpX * 9.8) * dt;
+              e.mesh.position.z += (dir.z * 3.0 + perpZ * 9.8) * dt;
+              e.mesh.scale.set(1.08, 0.98, 1);
             } else {
-              const spd = e.aiPhase === 'burst' ? 8.2 : e.aiPhase === 'creep' ? 1.5 : e.speed;
-              const juke = e.aiPhase === 'burst' ? Math.sign(Math.sin(e.animTime * 19)) * 2.8 : 0;
+              const spd = e.aiPhase === 'burst' ? 9.6 : e.aiPhase === 'creep' ? 1.8 : e.speed;
+              const juke = e.aiPhase === 'burst' ? Math.sign(Math.sin(e.animTime * 22)) * 3.6 : 0;
               const perpX = -dir.z * juke;
               const perpZ = dir.x * juke;
               e.mesh.position.x += (dir.x * spd + perpX) * dt;
@@ -1528,8 +1547,8 @@ export class EntityManager {
           } else {
             e.attackCooldown -= dt;
             if (e.attackCooldown <= 0) {
-              e.attackCooldown = 1.05;
-              e.attackAnimTimer = 0.30;
+              e.attackCooldown = 0.55;
+              e.attackAnimTimer = 0.22;
               e.slashDir = Math.random() < 0.5 ? 1 : -1;
               e.mesh.scale.set(1.28, 1.24, 1);
               sound.playerHit();
