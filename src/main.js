@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
-import { ChoreManager } from './chores.js';
-import { DayDirector } from './days.js?v=6';
-import { EntityManager } from './entities.js?v=15';
+import { ChoreManager } from './chores.js?v=2';
+import { DayDirector } from './days.js?v=8';
+import { EntityManager } from './entities.js?v=16';
 import { PlayerController } from './player.js?v=10';
 import {
   addCash,
@@ -24,8 +24,8 @@ import {
   toggleInvertY,
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
-import { createTextures } from './textures.js?v=8';
-import { UIController } from './ui.js?v=2';
+import { createTextures } from './textures.js?v=9';
+import { UIController } from './ui.js?v=3';
 import { buildWorld } from './world.js?v=11';
 import { buildMaze } from './maze.js';
 
@@ -145,11 +145,11 @@ const entities = new EntityManager(
     ui.flashDamage();
     if (ENABLE_SANITY) gameState.sanity = Math.max(0, gameState.sanity - 7);
   },
-  () => director.onCustomerKilled(),
+  (ent) => director.onCustomerKilled(ent),
   () => director.onWitnessPanic(),
-  () => {
+  (ent) => {
     if (ENABLE_SANITY) gameState.sanity = Math.max(0, gameState.sanity - 12);
-    director.onMonsterKilledCustomer();
+    director.onMonsterKilledCustomer(ent);
   },
   () => director.onSpecimenBagged(),
   () => director.onCustomerUsedBathroom(),
@@ -391,7 +391,7 @@ world.registerInteractable('bath_grime', world.meshes.bathGrime, '[E] Clean Bath
   chores.interactBathroom();
 });
 
-world.registerInteractable('trash_bin', world.meshes.trashBin, '[E] Grab Trash Bag', () => {
+world.registerInteractable('trash_bin', world.meshes.trashBin, '[E] Trash Can (Grab Trash / Discard Bag)', () => {
   chores.interactTrashBin();
 });
 
@@ -526,7 +526,21 @@ function beginDayPlay(dayNum) {
   ui.el.summaryScreen.classList.add('hidden');
   ui.el.hud.classList.remove('hidden');
   canvas.focus();
-  director.startDay(dayNum);
+  if (dayNum === 1) {
+    director.deferDay1Briefing = true;
+    director.startDay(1);
+    director.deferDay1Briefing = false;
+    mode = 'modal';
+    player.exitLock();
+    const empInput = document.getElementById('input-new-emp-id');
+    const empErr = document.getElementById('emp-setup-error');
+    if (empErr) empErr.textContent = '';
+    if (empInput) empInput.value = '';
+    document.getElementById('emp-setup-modal').classList.remove('hidden');
+    if (empInput) setTimeout(() => empInput.focus(), 50);
+  } else {
+    director.startDay(dayNum);
+  }
 
   if (dayNum === 25) {
     const mino = entities.spawnMutant({
@@ -841,6 +855,32 @@ canvas.addEventListener('click', () => {
   }
 });
 
+const saveEmpBtn = document.getElementById('btn-save-emp-id');
+const newEmpInput = document.getElementById('input-new-emp-id');
+function submitNewEmployeeId() {
+  const val = (newEmpInput ? newEmpInput.value : '').trim();
+  const errEl = document.getElementById('emp-setup-error');
+  if (!/^\d{4}$/.test(val)) {
+    if (errEl) errEl.textContent = 'Please enter exactly 4 digits (0–9).';
+    return;
+  }
+  gameState.employeeId = val;
+  dayStartSnap = snapshotForDayStart();
+  document.getElementById('emp-setup-modal').classList.add('hidden');
+  sound.pickup();
+  mode = 'playing';
+  director.showDay1Briefing();
+}
+if (saveEmpBtn) saveEmpBtn.addEventListener('click', submitNewEmployeeId);
+if (newEmpInput) {
+  newEmpInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitNewEmployeeId();
+    }
+  });
+}
+
 // Phone modal
 document.getElementById('btn-close-phone').addEventListener('click', () => {
   ignorePauseUntil = performance.now() + 300;
@@ -851,7 +891,7 @@ document.getElementById('btn-close-phone').addEventListener('click', () => {
 
 document.getElementById('btn-clock-in').addEventListener('click', () => {
   if (!ui.validateEmployeeId()) {
-    ui.showSubtitle('Enter your 4-digit Employee ID (5446) to clock in!');
+    ui.showSubtitle(`Enter your 4-digit Employee ID (${gameState.employeeId}) to clock in!`);
     return;
   }
   if (gameState.clockedIn) {
@@ -867,7 +907,7 @@ document.getElementById('btn-clock-in').addEventListener('click', () => {
 
 document.getElementById('btn-clock-out').addEventListener('click', () => {
   if (!ui.validateEmployeeId()) {
-    ui.showSubtitle('Enter your 4-digit Employee ID (5446) to clock out!');
+    ui.showSubtitle(`Enter your 4-digit Employee ID (${gameState.employeeId}) to clock out!`);
     return;
   }
   if (!gameState.clockedIn) {

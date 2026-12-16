@@ -82,7 +82,7 @@ export class ChoreManager {
 
   interactRestock() {
     if (!gameState.clockedIn) {
-      this.onSubtitle('Clock in on the Wall Phone (5446) before starting chores!');
+      this.onSubtitle(`Clock in on the Wall Phone (${gameState.employeeId}) before starting chores!`);
       return;
     }
     const target = this.findActiveByPrefix('restock');
@@ -100,7 +100,7 @@ export class ChoreManager {
 
   interactBathroom() {
     if (!gameState.clockedIn) {
-      this.onSubtitle('Clock in on the Wall Phone (5446) before starting chores!');
+      this.onSubtitle(`Clock in on the Wall Phone (${gameState.employeeId}) before starting chores!`);
       return;
     }
     const target = this.findActiveByPrefix('bathroom');
@@ -117,12 +117,27 @@ export class ChoreManager {
   }
 
   interactTrashBin() {
+    const sel = gameState.slots[gameState.selectedSlot];
+    if (sel && sel.id === 'specimen_bag') {
+      gameState.slots[gameState.selectedSlot] = null;
+      sound.pickup();
+      this.onSubtitle('Tossed unused Specimen Bag in the trash can.');
+      return;
+    }
+
     if (!gameState.clockedIn) {
-      this.onSubtitle('Clock in on the Wall Phone (5446) before starting chores!');
+      this.onSubtitle(`Clock in on the Wall Phone (${gameState.employeeId}) before starting chores!`);
       return;
     }
     const target = this.findActiveByPrefix('trash');
     if (!target) {
+      const bagIdx = gameState.slots.findIndex((s) => s && s.id === 'specimen_bag');
+      if (bagIdx !== -1) {
+        gameState.slots[bagIdx] = null;
+        sound.pickup();
+        this.onSubtitle('Tossed unused Specimen Bag in the trash can.');
+        return;
+      }
       this.onSubtitle('Trash bin is empty.');
       return;
     }
@@ -164,6 +179,16 @@ export class ChoreManager {
       gameState.slots[specIdx] = null;
       sound.pickup();
       this.onSubtitle(`Dumped ${removed.name} in the Back Dumpster.`);
+      return;
+    }
+
+    const bagIdx = sel && sel.id === 'specimen_bag'
+      ? gameState.selectedSlot
+      : gameState.slots.findIndex((s) => s && s.id === 'specimen_bag');
+    if (bagIdx !== -1) {
+      gameState.slots[bagIdx] = null;
+      sound.pickup();
+      this.onSubtitle('Tossed unused Specimen Bag in the Back Dumpster.');
       return;
     }
 

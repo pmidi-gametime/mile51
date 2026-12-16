@@ -175,115 +175,109 @@ export class DayDirector {
     // Never show customer or monster tasks in SHIFT CHECKLIST!
     if (day === 1) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
-      this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 1 — WELCOME TO MILE 51',
-        `<p>Another late-night shift out in the New Mexico desert. Keep the store running and serve anyone who walks in.</p>
-        <ul>
-          <li><b>Step 1:</b> Walk behind the counter to the <b>Wall Phone [E]</b> and type your Employee ID (<b>5446</b>) to clock in.</li>
-          <li><b>Step 2:</b> Restock <b>Aisle 1</b> shelves and ring up customers at the Register.</li>
-        </ul>`
-      );
+      if (!this.deferDay1Briefing) {
+        this.showDay1Briefing();
+      }
     } else if (day === 2) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 2 — STAY ALERT',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and keep your <b>Tranq Pistol [1]</b> handy.</p>
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and keep your <b>Tranq Pistol [1]</b> handy.</p>
         <p>Complete your store chores, watch the ceiling vents, and serve customers at the Register.</p>`
       );
     } else if (day === 3) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 3 — FULL STORE SHIFT',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Expect a busy shift of restocking, cleaning, trash, and late-night customers.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Expect a busy shift of restocking, cleaning, trash, and late-night customers.</p>`
       );
     } else if (day === 4) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 4 — HEAVY CONTAINMENT',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Someone from the facility is pulling up outside.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Someone from the facility is pulling up outside.</p>`
       );
     } else if (day === 5) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 5 — QUIET SHIFT',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and knock out your chores.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and knock out your chores.</p>`
       );
     } else if (day === 6) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 6 — HEAVY RAIN',
-        `<p>Heavy rain is pouring outside tonight. Clock in (ID: <b>5446</b>) and watch every customer closely.</p>`
+        `<p>Heavy rain is pouring outside tonight. Clock in (ID: <b>${gameState.employeeId}</b>) and watch every customer closely.</p>`
       );
     } else if (day === 7) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 7 — RESEARCH UNLOCK',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>).</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>).</p>`
       );
     } else if (day === 8) {
       gameState.surgicalTools = true;
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 8 — ARMORY & TOOLS',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) and check the new metal Armory Wardrobe against the NW wall.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and check the new metal Armory Wardrobe against the NW wall.</p>`
       );
     } else if (day === 9) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'warehouse_delivery', label: 'Drive Civic north to Old Warehouse & drop delivery' },
         { id: 'escape_warehouse', label: 'Escape Warehouse & return to Mile 51' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 9 — SPECIAL DELIVERY',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>) to receive your delivery instructions.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to receive your delivery instructions.</p>`
       );
     } else if (day === 10) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
         { id: 'trash_1', label: 'Take Trash Bag out to Back Dumpster' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 10 — STAY SHARP',
-        `<p>Clock in on the Wall Phone (ID: <b>5446</b>). Something feels off about tonight.</p>`
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Something feels off about tonight.</p>`
       );
     } else if (day === 11) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
@@ -294,17 +288,17 @@ export class DayDirector {
       );
     } else if (day === 12) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
         'NIGHT SHIFT BRIEFING',
         'DAY 12 — THE QUIET SHIFT',
-        `<p>Should be a calmer shift tonight. Clock in (ID: <b>5446</b>) and knock out your chores.</p>`
+        `<p>Should be a calmer shift tonight. Clock in (ID: <b>${gameState.employeeId}</b>) and knock out your chores.</p>`
       );
     } else if (day === 13) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
@@ -315,7 +309,7 @@ export class DayDirector {
       );
     } else if (day === 14) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
@@ -325,13 +319,13 @@ export class DayDirector {
       );
     } else if (day === 15) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd15_boss', label: 'Follow Cleaner outside & drop the 10-ft Anomaly' },
       ]);
       this.showBriefing(
         'ACT II FINALE',
         'DAY 15 — DAWN & THE CLEANER\'S LAST STAND',
-        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>5446</b>)—someone is sprinting up to the front door.</p>`
+        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—someone is sprinting up to the front door.</p>`
       );
     } else if (day === 16) {
       gameState.hasHeatVisor = true;
@@ -340,7 +334,7 @@ export class DayDirector {
         giveItemToFreeSlot(createWeaponItem('ar'));
       }
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd16_hunt', label: 'Lead Strike Squad outside & subdue 3 desert anomalies' },
       ]);
       this.showBriefing(
@@ -352,7 +346,7 @@ export class DayDirector {
     } else if (day === 17) {
       gameState.hasHeatVisor = true;
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd17_mimics', label: 'Use Heat Visor [V] outside & eliminate 3 Mimics' },
       ]);
       this.showBriefing(
@@ -362,7 +356,7 @@ export class DayDirector {
       );
     } else if (day === 18) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd18_boss', label: 'Defeat the Perimeter Boss Anomaly' },
       ]);
       this.showBriefing(
@@ -372,7 +366,7 @@ export class DayDirector {
       );
     } else if (day === 19) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd19_unmask', label: 'Subdue the Unmasked Project Minotaur Specimen' },
       ]);
       this.showBriefing(
@@ -382,7 +376,7 @@ export class DayDirector {
       );
     } else if (day === 20) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd20_files', label: 'Inspect Project Minotaur files (Autopsy Table [E])' },
         { id: 'generator', label: 'Trigger Containment Override at Desert Generator [E]' },
       ]);
@@ -393,7 +387,7 @@ export class DayDirector {
       );
     } else if (day === 21) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd21_ambush', label: 'Survive the Desert Setup Ambush (4 anomalies)' },
       ]);
       this.showBriefing(
@@ -405,7 +399,7 @@ export class DayDirector {
       );
     } else if (day === 22) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd22_rogue', label: 'Evade anomalies & reach the Armory Wardrobe' },
       ]);
       this.showBriefing(
@@ -415,7 +409,7 @@ export class DayDirector {
       );
     } else if (day === 23) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd23_holdout', label: 'Survive the 3-wave Last Stand at Mile 51' },
       ]);
       this.showBriefing(
@@ -425,7 +419,7 @@ export class DayDirector {
       );
     } else if (day === 24) {
       this.chores.setChores([
-        { id: 'clock_in', label: 'Clock in on Wall Phone (ID: 5446)' },
+        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
         { id: 'd24_sedated', label: 'Walk toward the Front Door before the sedatives take hold' },
       ]);
       this.showBriefing(
@@ -447,7 +441,33 @@ export class DayDirector {
     }
   }
 
-  onAnyMutantDowned() {
+  showDay1Briefing() {
+    const eid = gameState.employeeId || '5446';
+    const c = this.chores.chores.find((item) => item.id === 'clock_in');
+    if (c) c.label = `Clock in on Wall Phone (ID: ${eid})`;
+    this.showBriefing(
+      'NIGHT SHIFT BRIEFING',
+      'DAY 1 — WELCOME TO MILE 51',
+      `<p>Another late-night shift out in the New Mexico desert. Keep the store running and serve anyone who walks in.</p>
+      <ul>
+        <li><b>Step 1:</b> Walk behind the counter to the <b>Wall Phone [E]</b> and type your Employee ID (<b>${eid}</b>) to clock in.</li>
+        <li><b>Step 2:</b> Restock <b>Aisle 1</b> shelves and ring up customers at the Register.</li>
+      </ul>`
+    );
+  }
+
+  spawnBloodAt(pos) {
+    if (pos) {
+      this.world.meshes.bloodMess.position.set(pos.x, 0.02, pos.z);
+    }
+    this.world.meshes.bloodMess.visible = true;
+    this.chores.addChore('clean_mess', 'Wipe up blood mess');
+  }
+
+  onAnyMutantDowned(ent = null) {
+    if (ent && !ent.alive) {
+      this.spawnBloodAt(ent.mesh.position);
+    }
     this.chores.addChore('bag_specimen', 'Bag specimen (bag under counter)');
     this.chores.addChore('call_cleaner', 'Call Cleaner (555-0151)');
     this.showBriefing(
@@ -511,15 +531,14 @@ export class DayDirector {
                 cust.interactable.enabled = true;
                 cust.interactable.label = '[E] Bag Dead Customer -> Freezer/Dumpster';
               }
-              this.world.meshes.bloodMess.visible = true;
-              this.chores.addChore('clean_mess', 'Wipe up blood mess near counter');
+              this.spawnBloodAt(cust.mesh.position);
               this.onSubtitle('Something drops from the ceiling vent! Shoot it TWICE with the Tranq Pistol [1]!');
               this.entities.spawnMutant({
                 variant: 'Standard',
                 entryType: 'vent',
                 x: 0.8,
                 z: 4.2,
-                onDowned: () => this.onAnyMutantDowned(),
+                onDowned: (ent) => this.onAnyMutantDowned(ent),
               });
             }, 1500);
           },
@@ -667,7 +686,7 @@ export class DayDirector {
         entryType: 'direct',
         x: 1.0,
         z: 0.0,
-        onDowned: () => this.onAnyMutantDowned(),
+        onDowned: (ent) => this.onAnyMutantDowned(ent),
       });
       this.pendingMonsterSpawns += 1;
       setTimeout(() => {
@@ -884,12 +903,10 @@ export class DayDirector {
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 3 || !gameState.clockedIn) return;
-        this.world.meshes.bloodMess.visible = true;
-        this.chores.addChore('clean_mess', 'Wipe up blood mess');
         this.entities.spawnMutant({
           variant: 'Standard',
           entryType: entry,
-          onDowned: () => this.onAnyMutantDowned(),
+          onDowned: (ent) => this.onAnyMutantDowned(ent),
         });
       }, 2400);
     }
@@ -900,12 +917,10 @@ export class DayDirector {
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 4 || !gameState.clockedIn) return;
-        this.world.meshes.bloodMess.visible = true;
-        this.chores.addChore('clean_mess', 'Wipe up blood mess');
         this.entities.spawnMutant({
           variant: 'Standard',
           entryType: 'aisle_corner',
-          onDowned: () => this.onAnyMutantDowned(),
+          onDowned: (ent) => this.onAnyMutantDowned(ent),
         });
       }, 2200);
       setTimeout(() => {
@@ -914,7 +929,7 @@ export class DayDirector {
         this.entities.spawnMutant({
           variant: 'Armored',
           entryType: 'front_door',
-          onDowned: () => this.onAnyMutantDowned(),
+          onDowned: (ent) => this.onAnyMutantDowned(ent),
         });
       }, 9000);
     }
@@ -949,7 +964,7 @@ export class DayDirector {
         this.entities.spawnMutant({
           variant: 'Armored',
           entryType: 'front_door',
-          onDowned: () => this.onAnyMutantDowned(),
+          onDowned: (ent) => this.onAnyMutantDowned(ent),
         });
       }, 2500);
     }
@@ -966,7 +981,7 @@ export class DayDirector {
         this.entities.spawnMutant({
           variant: 'Standard',
           entryType: 'aisle_corner',
-          onDowned: () => this.onAnyMutantDowned(),
+          onDowned: (ent) => this.onAnyMutantDowned(ent),
         });
         setTimeout(() => {
           this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
@@ -974,7 +989,7 @@ export class DayDirector {
             this.entities.spawnMutant({
               variant: 'Armored',
               entryType: 'front_door',
-              onDowned: () => this.onAnyMutantDowned(),
+              onDowned: (ent) => this.onAnyMutantDowned(ent),
             });
           }
         }, 6000);
@@ -987,13 +1002,13 @@ export class DayDirector {
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 11 || !gameState.clockedIn) return;
-        this.entities.spawnMutant({ variant: 'Standard', entryType: 'aisle_corner', onDowned: () => this.onAnyMutantDowned() });
-        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'front_door', onDowned: () => this.onAnyMutantDowned() });
+        this.entities.spawnMutant({ variant: 'Standard', entryType: 'aisle_corner', onDowned: (ent) => this.onAnyMutantDowned(ent) });
+        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'front_door', onDowned: (ent) => this.onAnyMutantDowned(ent) });
       }, 2200);
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 11 || !gameState.clockedIn) return;
-        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'back_door', onDowned: () => this.onAnyMutantDowned() });
+        this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'back_door', onDowned: (ent) => this.onAnyMutantDowned(ent) });
       }, 8500);
     }
 
@@ -1003,7 +1018,7 @@ export class DayDirector {
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 14 || !gameState.clockedIn) return;
-        this.entities.spawnMutant({ variant: 'Armored', entryType: 'back_door', onDowned: () => this.onAnyMutantDowned() });
+        this.entities.spawnMutant({ variant: 'Armored', entryType: 'back_door', onDowned: (ent) => this.onAnyMutantDowned(ent) });
       }, 4500);
     }
 
@@ -1049,7 +1064,7 @@ export class DayDirector {
     const m = this.entities.spawnMutant({
       variant: 'Armored',
       entryType: 'aisle_corner',
-      onDowned: () => this.onAnyMutantDowned(),
+      onDowned: (ent) => this.onAnyMutantDowned(ent),
     });
     if (m) {
       m.mesh.position.set(1.5, 0, -56);
@@ -1061,15 +1076,15 @@ export class DayDirector {
     this.clearCounterItems();
   }
 
-  onMonsterKilledCustomer() {
+  onMonsterKilledCustomer(cust = null) {
     this.clearCounterItems();
-    this.world.meshes.bloodMess.visible = true;
-    this.chores.addChore('clean_mess', 'Wipe up blood mess');
+    this.spawnBloodAt(cust ? cust.mesh.position : null);
     this.onSubtitle('The mutant killed the customer and is coming for YOU! Bag the body into the Freezer and clean up.');
   }
 
-  onCustomerKilled() {
+  onCustomerKilled(cust = null) {
     this.clearCounterItems();
+    this.spawnBloodAt(cust ? cust.mesh.position : null);
   }
 
   onRegisterInteract() {
@@ -1286,7 +1301,7 @@ export class DayDirector {
         'SHIFT COMPLETE',
         'WORK SHIFT DONE — YOU CAN CLOCK OUT',
         `<p>All tasks for <b>Day ${gameState.day}</b> are complete and the store is clear!</p>
-        <p>Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>5446</b>) to <b>Clock Out</b> and wrap up the night.</p>`
+        <p>Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>${gameState.employeeId}</b>) to <b>Clock Out</b> and wrap up the night.</p>`
       );
     }
 

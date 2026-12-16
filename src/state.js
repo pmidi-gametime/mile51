@@ -41,7 +41,7 @@ export function setMouseSensitivity(val) {
 
 export const EMPLOYEE_ID = '5446';
 export const CLEANER_NUMBER = '555-0151';
-export const FREEZER_DECAY_SECONDS = 90;
+export const FREEZER_DECAY_SECONDS = 130;
 
 export const ARMORY_CATALOG = [
   { id: 'ammo_tranq', name: 'Tranquilizer Darts (+12)', category: 'Ammo', price: 150, desc: 'Refills Tranq Pistol darts.' },
