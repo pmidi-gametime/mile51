@@ -525,6 +525,23 @@ for (const fi of facility.interactables) {
     fi.onInteract = () => {
       openTacMapModal();
     };
+  } else if (fi.id === 'fac_freezer') {
+    fi.onInteract = () => {
+      const sel = gameState.slots[gameState.selectedSlot];
+      const idx = (sel && sel.id === 'bagged_specimen')
+        ? gameState.selectedSlot
+        : gameState.slots.findIndex((s) => s && s.id === 'bagged_specimen');
+      if (idx === -1) {
+        ui.showSubtitle('No bagged specimen in inventory to deposit into Cold Storage.');
+        return;
+      }
+      const item = gameState.slots[idx];
+      gameState.slots[idx] = null;
+      const bounty = item.isWitness ? 0 : (item.alive ? 1500 : 500);
+      if (bounty > 0) addCash(bounty, `Facility Cold Storage (${item.variant})`);
+      sound.pickup();
+      ui.showSubtitle(`Deposited ${item.variant} into Facility Cold Storage (+$${bounty}).`);
+    };
   } else if (fi.id === 'fac_armory') {
     fi.onInteract = () => {
       mode = 'modal';

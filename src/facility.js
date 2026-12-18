@@ -305,9 +305,21 @@ export function buildFacility(scene, tex) {
   addPart(2.3, 1.3, 1.5, 7.5, 0.75, 13.2, new THREE.MeshStandardMaterial({ color: 0x1a2024, roughness: 0.55 }), true);
   addPart(2.2, 0.22, 0.2, 7.5, 0.65, 12.42, new THREE.MeshBasicMaterial({ color: 0xffe49c }), false);
 
+  // Command Room NE Cold Storage Cryo-Unit (between North Corridor doorway and East wall)
+  const cryoMat = new THREE.MeshStandardMaterial({ color: 0x7c8e96, metalness: 0.55, roughness: 0.35 });
+  const facFreezerMesh = addPart(2.4, 2.5, 1.4, 5.6, 1.25, -4.8, cryoMat, true);
+  addPart(2.44, 0.14, 1.44, 5.6, 2.38, -4.8, new THREE.MeshBasicMaterial({ color: 0x7cd4ff }), false);
+  addPart(0.12, 0.9, 0.1, 5.6, 1.35, -4.06, steelMat, false);
+  const cryoLight = new THREE.PointLight(0x7cd4ff, 1.8, 10);
+  cryoLight.position.set(FACILITY_OFFSET_X + 5.6, 2.8, FACILITY_OFFSET_Z - 3.6);
+  group.add(cryoLight);
+  const cryoSign = addWallSign(5.6, 2.98, -4.05, 0, 'COLD STORAGE', 'DEPOSIT SPECIMENS [E]', '#7cd4ff');
+  cryoSign.scale.set(0.85, 0.65, 1);
+
   interactables.push(
     { id: 'fac_phone', mesh: facPhoneMesh, label: '[E] Command Terminal (Clock In/Out / Cleaner)', range: 3.2, enabled: true, onInteract: null },
     { id: 'fac_tacmap', mesh: tacScreen, label: '[E] Open Tactical Command Map [M]', range: 3.6, enabled: true, onInteract: null },
+    { id: 'fac_freezer', mesh: facFreezerMesh, label: '[E] Deposit Bagged Specimen in Cold Storage', range: 3.4, enabled: true, onInteract: null },
     { id: 'fac_armory', mesh: facArmoryMesh, label: '[E] Facility Armory Locker', range: 3.2, enabled: true, onInteract: null },
     { id: 'fac_minotaur_term', mesh: facMinotaurTerm, label: '[E] Access Project Minotaur Files', range: 3.2, enabled: true, onInteract: null },
     { id: 'fac_override', mesh: facOverridePanel, label: '[E] Trigger Containment Override', range: 3.2, enabled: true, onInteract: null }

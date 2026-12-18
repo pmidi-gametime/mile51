@@ -952,7 +952,7 @@ export class EntityManager {
       if (hitEnt.isFireWeak) {
         if (weaponItem.id === 'flamethrower') {
           hitEnt.shotgunHits += 1 * facScale;
-          if (hitEnt.shotgunHits >= 2) this.downMutant(hitEnt, false);
+          if (hitEnt.shotgunHits >= 4) this.downMutant(hitEnt, false);
         } else {
           hitEnt.state = 'staggered';
           hitEnt.staggerTimer = 0.9;
@@ -969,10 +969,10 @@ export class EntityManager {
         } else {
           const baseDmg = weaponItem.id === 'ar' ? 0.65 : weaponItem.id === 'flamethrower' ? 0.85 : 1.0;
           hitEnt.shotgunHits += baseDmg * facScale;
-          if (hitEnt.shotgunHits >= 6) {
+          if (hitEnt.shotgunHits >= 12) {
             this.downMutant(hitEnt, false);
           } else {
-            this.onSubtitle(`Boss wounded (${Math.floor(hitEnt.shotgunHits)}/6)! Keep firing!`);
+            this.onSubtitle(`Boss wounded (${Math.floor(hitEnt.shotgunHits)}/12)! Keep firing!`);
           }
         }
         return;
@@ -980,10 +980,10 @@ export class EntityManager {
 
       if (hitEnt.isVentLurker) {
         hitEnt.shotgunHits += 1;
-        if (hitEnt.shotgunHits >= 2) {
+        if (hitEnt.shotgunHits >= 4) {
           this.downMutant(hitEnt, weaponItem.id === 'tranq');
         } else {
-          this.onSubtitle('Hit the Vent Lurker! One more shot to drop it!');
+          this.onSubtitle(`Hit the Vent Lurker (${Math.floor(hitEnt.shotgunHits)}/4)! Keep firing!`);
         }
         return;
       }
@@ -995,27 +995,27 @@ export class EntityManager {
           this.onSubtitle('Darts bounce off! Use the Shotgun!');
         } else {
           hitEnt.tranqHits += 1 * facScale;
-          if (hitEnt.tranqHits >= 2) {
+          if (hitEnt.tranqHits >= 4) {
             this.downMutant(hitEnt, true);
           } else {
-            this.onSubtitle('One dart landed—hit it once more!');
+            this.onSubtitle(`Tranq dart landed (${Math.floor(hitEnt.tranqHits)}/4)!`);
           }
         }
       } else if (weaponItem.id === 'shotgun' || weaponItem.id === 'aa12') {
         hitEnt.shotgunHits += 1 * facScale;
-        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
         }
       } else if (weaponItem.id === 'ar') {
         hitEnt.shotgunHits += 0.5 * facScale;
-        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
         }
       } else if (weaponItem.id === 'flamethrower') {
         hitEnt.shotgunHits += 0.7 * facScale;
-        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
+        const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
         }
@@ -1201,10 +1201,10 @@ export class EntityManager {
               targetMutant.staggerTimer = 0.55;
             } else if (targetMutant.isArmored || targetMutant.isMimic) {
               targetMutant.shotgunHits += 0.55;
-              if (targetMutant.shotgunHits >= 2) this.downMutant(targetMutant, false);
+              if (targetMutant.shotgunHits >= 4) this.downMutant(targetMutant, false);
             } else {
               targetMutant.tranqHits += 0.8;
-              if (targetMutant.tranqHits >= 2) this.downMutant(targetMutant, false);
+              if (targetMutant.tranqHits >= 4) this.downMutant(targetMutant, false);
             }
           }
         } else if (e.state === 'panicking') {
@@ -1387,13 +1387,13 @@ export class EntityManager {
               activeMutant.hitFlashTimer = 0.12;
               if (activeMutant.isBoss) {
                 activeMutant.shotgunHits += 0.12;
-                if (activeMutant.shotgunHits >= 6) this.downMutant(activeMutant, false);
+                if (activeMutant.shotgunHits >= 12) this.downMutant(activeMutant, false);
               } else if (activeMutant.isArmored || activeMutant.isMimic) {
                 activeMutant.shotgunHits += 0.14;
-                if (activeMutant.shotgunHits >= 2) this.downMutant(activeMutant, false);
+                if (activeMutant.shotgunHits >= 4) this.downMutant(activeMutant, false);
               } else {
                 activeMutant.tranqHits += 0.22;
-                if (activeMutant.tranqHits >= 2) this.downMutant(activeMutant, false);
+                if (activeMutant.tranqHits >= 4) this.downMutant(activeMutant, false);
               }
             } else if (activeMutant.isFireWeak) {
               activeMutant.state = 'staggered';
@@ -1521,14 +1521,27 @@ export class EntityManager {
           const targetTrooper = (e.targetType === 'trooper' && livingTrooper) ? livingTrooper : null;
           const targetPos = e.aiPhase === 'retreat' && e.retreatTarget
             ? e.retreatTarget
-            : targetObj
-              ? new THREE.Vector3(targetObj.mesh.position.x, 0, targetObj.mesh.position.z)
-              : targetTrooper
-                ? new THREE.Vector3(targetTrooper.mesh.position.x, 0, targetTrooper.mesh.position.z)
-                : new THREE.Vector3(playerPos.x, 0, playerPos.z);
+            : e.aiPhase === 'hide' && e.hideTarget
+              ? e.hideTarget
+              : targetObj
+                ? new THREE.Vector3(targetObj.mesh.position.x, 0, targetObj.mesh.position.z)
+                : targetTrooper
+                  ? new THREE.Vector3(targetTrooper.mesh.position.x, 0, targetTrooper.mesh.position.z)
+                  : new THREE.Vector3(playerPos.x, 0, playerPos.z);
 
           const dir = targetPos.clone().sub(e.mesh.position);
           const dist = dir.length();
+
+          // Break cover immediately if player approaches a hiding monster
+          if (e.aiPhase === 'hide') {
+            const pDist = Math.hypot(playerPos.x - e.mesh.position.x, playerPos.z - e.mesh.position.z);
+            if (pDist < 3.4) {
+              e.aiPhase = 'stutter_charge';
+              e.aiTimer = 0.65;
+              e.targetType = 'player';
+              sound.monsterScreech();
+            }
+          }
 
           // Transition erratic, unpredictable horror AI phases & dynamic target switching
           if (e.aiTimer <= 0) {
@@ -1580,15 +1593,29 @@ export class EntityManager {
                 e.mesh.visible = false;
                 sound.glitchBurst();
                 continue;
-              } else if (r < 0.64) {
+              } else if (!inMaze && dist > 2.4 && r < 0.62) {
+                // Hide in a distant room or store corner instead of always charging straight in
+                e.aiPhase = 'hide';
+                e.aiTimer = 2.8 + Math.random() * 2.0;
+                if (playerPos.x < -60) {
+                  const farZones = FACILITY_ZONES.filter((z) => Math.hypot(FACILITY_OFFSET_X + z.lx - playerPos.x, FACILITY_OFFSET_Z + z.lz - playerPos.z) > 10);
+                  const zPick = (farZones.length > 0 ? farZones : FACILITY_ZONES)[Math.floor(Math.random() * (farZones.length || FACILITY_ZONES.length))];
+                  e.hideTarget = new THREE.Vector3(FACILITY_OFFSET_X + zPick.lx + (Math.random() - 0.5) * 4, 0, FACILITY_OFFSET_Z + zPick.lz + (Math.random() - 0.5) * 4);
+                } else {
+                  const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
+                  const sorted = [...AMBUSH_SPOTS].sort((a, b) => b.distanceTo(flatP) - a.distanceTo(flatP));
+                  const pick = sorted[Math.floor(Math.random() * Math.min(3, sorted.length))];
+                  e.hideTarget = pick.clone();
+                }
+              } else if (r < 0.78) {
                 e.aiPhase = 'stutter_charge';
                 e.aiTimer = 0.35 + Math.random() * 0.30;
                 sound.monsterScreech();
-              } else if (r < 0.80) {
+              } else if (r < 0.88) {
                 e.aiPhase = 'dash_flank';
                 e.flankDir = Math.random() < 0.5 ? 1 : -1;
                 e.aiTimer = 0.28 + Math.random() * 0.24;
-              } else if (r < 0.93) {
+              } else if (r < 0.95) {
                 e.aiPhase = 'burst';
                 e.aiTimer = 0.30 + Math.random() * 0.28;
               } else if (r < 0.98) {
@@ -1629,9 +1656,17 @@ export class EntityManager {
             continue;
           }
 
-          if (dist > 1.35 || e.aiPhase === 'retreat') {
+          if (dist > 1.35 || e.aiPhase === 'retreat' || e.aiPhase === 'hide') {
             if (dist > 0.2) dir.normalize();
-            if (e.aiPhase === 'retreat') {
+            if (e.aiPhase === 'hide') {
+              if (dist > 1.0) {
+                e.mesh.position.x += dir.x * 8.8 * dt;
+                e.mesh.position.z += dir.z * 8.8 * dt;
+                e.mesh.scale.set(1.0, 0.92, 1);
+              } else {
+                e.mesh.scale.set(0.95, 0.72, 1);
+              }
+            } else if (e.aiPhase === 'retreat') {
               e.mesh.position.x += dir.x * 9.8 * dt;
               e.mesh.position.z += dir.z * 9.8 * dt;
               e.mesh.scale.set(1.05, 1.0, 1);
