@@ -189,10 +189,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 2 — STAY ALERT',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and keep your <b>Tranq Pistol [1]</b> handy.</p>
-        <p>Complete your store chores, watch the ceiling vents, and serve customers at the Register.</p>`
+        'MILE 51',
+        'DAY 2',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and restock Aisle 1. Scan customer items <b>[E]</b> before ringing up the Register.</p>`
       );
     } else if (day === 3) {
       this.chores.setChores([
@@ -200,9 +199,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 3 — FULL STORE SHIFT',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Expect a busy shift of restocking, cleaning, trash, and late-night customers.</p>`
+        'MILE 51',
+        'DAY 3',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 4) {
       this.chores.setChores([
@@ -210,9 +209,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 4 — HEAVY CONTAINMENT',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Someone from the facility is pulling up outside.</p>`
+        'MILE 51',
+        'DAY 4',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 5) {
       this.chores.setChores([
@@ -220,9 +219,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 5 — QUIET SHIFT',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and knock out your chores.</p>`
+        'MILE 51',
+        'DAY 5',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 6) {
       this.chores.setChores([
@@ -230,9 +229,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 6 — HEAVY RAIN',
-        `<p>Heavy rain is pouring outside tonight. Clock in (ID: <b>${gameState.employeeId}</b>) and watch every customer closely.</p>`
+        'MILE 51',
+        'DAY 6',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 7) {
       this.chores.setChores([
@@ -240,9 +239,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 7 — RESEARCH UNLOCK',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>).</p>`
+        'MILE 51',
+        'DAY 7',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 8) {
       gameState.surgicalTools = true;
@@ -251,20 +250,20 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 8 — ARMORY & TOOLS',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and check the new metal Armory Wardrobe against the NW wall.</p>`
+        'MILE 51',
+        'DAY 8',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). The <b>Armory Wardrobe</b> against the NW wall is now accessible, and you can hang spare weapons on the <b>Wall Gun Rack</b> behind the counter.</p>`
       );
     } else if (day === 9) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'warehouse_delivery', label: 'Drive Civic north to Old Warehouse & drop delivery' },
-        { id: 'escape_warehouse', label: 'Escape Warehouse & return to Mile 51' },
+        { id: 'warehouse_delivery', label: 'Complete tonight\'s off-site delivery' },
+        { id: 'escape_warehouse', label: 'Return to Mile 51' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 9 — SPECIAL DELIVERY',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to receive your delivery instructions.</p>`
+        'MILE 51',
+        'DAY 9',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) for tonight's off-site order. The vehicle outside drives with <b>WASD</b> (<b>[E]</b> to enter/exit).</p>`
       );
     } else if (day === 10) {
       this.chores.setChores([
@@ -273,9 +272,9 @@ export class DayDirector {
         { id: 'trash_1', label: 'Take Trash Bag out to Back Dumpster' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 10 — STAY SHARP',
-        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Something feels off about tonight.</p>`
+        'MILE 51',
+        'DAY 10',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 11) {
       this.chores.setChores([
@@ -283,10 +282,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 11 — MULTI-THREAT SURGE',
-        `<p>Multiple breaches reported tonight. Keep your <b>Tranq Pistol [1]</b> AND <b>Flamethrower [3]</b> ready.</p>
-        <p>The Armory Wardrobe also now stocks the <b>Security Camera System [C]</b> and <b>Heat-Sensory Visor [V]</b>.</p>`
+        'MILE 51',
+        'DAY 11',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Check the Armory Wardrobe if you need extra gear or surveillance tools (<b>[C]</b> Cameras / <b>[V]</b> Heat Visor).</p>`
       );
     } else if (day === 12) {
       this.chores.setChores([
@@ -294,9 +292,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 12 — THE QUIET SHIFT',
-        `<p>Should be a calmer shift tonight. Clock in (ID: <b>${gameState.employeeId}</b>) and knock out your chores.</p>`
+        'MILE 51',
+        'DAY 12',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to start your shift.</p>`
       );
     } else if (day === 13) {
       this.chores.setChores([
@@ -304,10 +302,9 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 13 — STEALTH & SURVEILLANCE TEST',
-        `<p>Use your <b>Heat-Sensory Visor [V]</b> or <b>Security Cameras [C]</b> tonight—something is hiding in the <b>ceiling vents</b>, and another Mimic is inbound.</p>
-        <p>You can shoot vent-lurking anomalies directly through the ceiling vents!</p>`
+        'MILE 51',
+        'DAY 13',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Remember you can toggle your <b>Heat Visor [V]</b> or <b>Security Cameras [C]</b> anytime.</p>`
       );
     } else if (day === 14) {
       this.chores.setChores([
@@ -315,19 +312,19 @@ export class DayDirector {
         { id: 'restock_1', label: 'Restock Aisle 1 shelves' },
       ]);
       this.showBriefing(
-        'NIGHT SHIFT BRIEFING',
-        'DAY 14 — OVERNIGHT LOCKDOWN',
-        `<p>Your boss ordered a double overnight lockdown shift. Stay alert through the dark hours.</p>`
+        'MILE 51',
+        'DAY 14',
+        `<p>Overnight shift. Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to begin.</p>`
       );
     } else if (day === 15) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd15_boss', label: 'Drop the 10-ft Anomaly that devoured the Cleaner' },
+        { id: 'd15_boss', label: 'Secure the store' },
       ]);
       this.showBriefing(
-        'ACT II FINALE',
-        'DAY 15 — DAWN & THE CLEANER\'S LAST STAND',
-        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—the Cleaner is sprinting through the front door, and something massive is right behind him.</p>`
+        'MILE 51',
+        'DAY 15',
+        `<p>Dawn is breaking. Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) to finish the overnight shift.</p>`
       );
     } else if (day === 16) {
       gameState.hasHeatVisor = true;
@@ -336,109 +333,106 @@ export class DayDirector {
         giveItemToFreeSlot(createWeaponItem('ar'));
       }
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd16_hunt', label: 'Lead Strike Squad outside & subdue 3 desert anomalies' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd16_hunt', label: 'Clear active Facility alerts' },
       ]);
       this.showBriefing(
-        'ACT III — FACILITY COMMAND',
-        'DAY 16 — COMMANDING OFFICER',
-        `<p>Welcome to the Facility. You've been promoted to <b>Commanding Officer</b> with a 4-trooper <b>Strike Squad</b> ([Z] Follow, [X] Suppress, [B] Hold) and a complimentary <b>Heat-Sensory Visor [V]</b>.</p>
-        <p>Clock in on the phone to deploy outside and hunt 3 escaped anomalies in the desert perimeter.</p>`
+        'FACILITY COMMAND',
+        'DAY 16',
+        `<p>Welcome to the Facility. Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>).</p>
+        <p>Use <b>[M]</b> for the Tactical Command Map, <b>[Z]/[X]/[B]</b> for Strike Squad stances, <b>[V]</b> for Heat Visor, and <b>Cold Storage</b> in the NE corner for bagged specimens.</p>`
       );
     } else if (day === 17) {
       gameState.hasHeatVisor = true;
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd17_mimics', label: 'Use Heat Visor [V] outside & eliminate 3 Mimics' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd17_mimics', label: 'Clear active Facility alerts' },
       ]);
       this.showBriefing(
-        'FACILITY DEPLOYMENT',
-        'DAY 17 — THE MIMIC NEST',
-        `<p>Multiple skinwalker Mimics are posing as stranded travelers in the desert outside. Toggle your <b>Heat Visor [V]</b> and clear them with your Strike Squad.</p>`
+        'FACILITY COMMAND',
+        'DAY 17',
+        `<p>Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>). Keep your <b>Heat Visor [V]</b> and <b>Tactical Map [M]</b> handy.</p>`
       );
     } else if (day === 18) {
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd18_boss', label: 'Defeat the Perimeter Boss Anomaly' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd18_boss', label: 'Clear perimeter alert' },
       ]);
       this.showBriefing(
-        'FACILITY DEPLOYMENT',
-        'DAY 18 — PERIMETER BREACH',
-        `<p>A massive high-tier anomaly was tracked right outside the Facility electric fences. Sweep the perimeter yard with your Strike Squad.</p>`
+        'FACILITY COMMAND',
+        'DAY 18',
+        `<p>Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>). Monitor the <b>Tactical Map [M]</b> and coordinate your squad.</p>`
       );
     } else if (day === 19) {
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd19_unmask', label: 'Subdue the Unmasked Project Minotaur Specimen' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd19_unmask', label: 'Investigate Containment Wing' },
       ]);
       this.showBriefing(
-        'CONTAINMENT BREACH',
-        'DAY 19 — THE UNMASKED SPECIMEN',
-        `<p>A heavily chained anomaly tore loose from the West Wing containment cell. Clock in to contain it—listen closely to what it says.</p>`
+        'FACILITY COMMAND',
+        'DAY 19',
+        `<p>Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>). Check the West Wing when cleared.</p>`
       );
     } else if (day === 20) {
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd20_files', label: 'Access Project Minotaur Terminal (East Wing [E])' },
-        { id: 'generator', label: 'Trigger Containment Override Panel [E]' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd20_files', label: 'Access East Wing Terminal [E]' },
+        { id: 'generator', label: 'Trigger Override Panel [E]' },
       ]);
       this.showBriefing(
-        'COVERT INFILTRATION',
-        'DAY 20 — RESTRICTED SUB-LEVEL & SABOTAGE',
-        `<p>After what you saw in the van, you're accessing restricted <b>Project Minotaur</b> files on the East Wing terminal and triggering the Containment Override panel.</p>`
+        'FACILITY COMMAND',
+        'DAY 20',
+        `<p>Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>). Access the <b>East Wing Lab Terminal [E]</b> and the <b>Override Panel [E]</b>.</p>`
       );
     } else if (day === 21) {
       this.chores.setChores([
-        { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd21_ambush', label: 'Survive the Desert Setup Ambush (4 anomalies)' },
+        { id: 'clock_in', label: `Clock in at Command Terminal (ID: ${gameState.employeeId})` },
+        { id: 'd21_ambush', label: 'Complete perimeter sweep' },
       ]);
       this.showBriefing(
-        'THE OFFICIALS\' PLOT',
-        'DAY 21 — SENIOR COMMAND',
-        `<p><i>Croaky Voice:</i> "We have to eliminate him."</p>
-        <p><i>Snake-Like Voice:</i> "But then the other strike members will question why... Hmm... yes... yes, I know what to do with him..."</p>
-        <p><i>(A slithery, evil laugh fades to black as your convoy orders come through.)</i></p>`
+        'FACILITY COMMAND',
+        'DAY 21',
+        `<p>Clock in at the Command Terminal (ID: <b>${gameState.employeeId}</b>) for tonight's deployment. Keep your squad close and watch the <b>Tactical Map [M]</b>.</p>`
       );
     } else if (day === 22) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd22_rogue', label: 'Evade anomalies & reach the Armory Wardrobe' },
+        { id: 'd22_rogue', label: 'Reach the Armory Wardrobe' },
       ]);
       this.showBriefing(
-        'ROGUE AGENT',
-        'DAY 22 — ON THE RUN',
-        `<p>You survived the Day 21 setup alone. Clock in to trigger your rogue run back from the desert edge and scavenge the Armory Wardrobe.</p>`
+        'MILE 51',
+        'DAY 22',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>) and reach the <b>Armory Wardrobe</b>.</p>`
       );
     } else if (day === 23) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd23_holdout', label: 'Survive the 3-wave Last Stand at Mile 51' },
+        { id: 'd23_holdout', label: 'Hold the store' },
       ]);
       this.showBriefing(
-        'LAST STAND',
-        'DAY 23 — CORNERED AT MILE 51',
-        `<p>Facility strike forces and drawn-in anomalies are closing in on the convenience store. Use your <b>Cameras [C]</b>, <b>Heat Visor [V]</b>, and full Armory to hold out!</p>`
+        'MILE 51',
+        'DAY 23',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>). Use your <b>Cameras [C]</b>, <b>Heat Visor [V]</b>, and Armory gear to hold the store.</p>`
       );
     } else if (day === 24) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd24_sedated', label: 'Walk toward the Front Door before the sedatives take hold' },
+        { id: 'd24_sedated', label: 'Head toward the Front Door' },
       ]);
       this.showBriefing(
-        'CAPTURED',
-        'DAY 24 — SENTENCED TO THE LABYRINTH',
-        `<p>Overwhelmed by tactical forces and heavy sedative gas, you're dragged out—not executed, but sentenced to the underground <b>Labyrinth</b> for Project Minotaur.</p>`
+        'MILE 51',
+        'DAY 24',
+        `<p>Clock in on the Wall Phone (ID: <b>${gameState.employeeId}</b>).</p>`
       );
     } else if (day === 25) {
       gameState.clockedIn = true;
       this.chores.setChores([
-        { id: 'd25_escape', label: 'Find the glowing green Labyrinth Exit (Flashlight [F])' },
+        { id: 'd25_escape', label: 'Find the exit (Flashlight [F])' },
       ]);
       this.showBriefing(
-        'FINALE — THE MAZE',
-        'DAY 25 — PROJECT MINOTAUR',
-        `<p>You hit the stone floor in pitch darkness as heavy doors groan shut behind you.</p>
-        <p>Turn on your <b>Flashlight [F]</b>, watch your <b>Sanity</b> (5-minute window), and reach the glowing green <b>Extraction Gate</b>—something huge is stalking these stone halls...</p>`
+        'UNKNOWN',
+        'DAY 25',
+        `<p>Pitch dark. Press <b>[F]</b> for your Flashlight and find a way out.</p>`
       );
     }
   }
@@ -448,12 +442,12 @@ export class DayDirector {
     const c = this.chores.chores.find((item) => item.id === 'clock_in');
     if (c) c.label = `Clock in on Wall Phone (ID: ${eid})`;
     this.showBriefing(
-      'NIGHT SHIFT BRIEFING',
-      'DAY 1 — WELCOME TO MILE 51',
-      `<p>Another late-night shift out in the New Mexico desert. Keep the store running and serve anyone who walks in.</p>
+      'MILE 51',
+      'DAY 1',
+      `<p>Another late-night shift in the New Mexico desert. Keep the store running.</p>
       <ul>
-        <li><b>Step 1:</b> Walk behind the counter to the <b>Wall Phone [E]</b> and type your Employee ID (<b>${eid}</b>) to clock in.</li>
-        <li><b>Step 2:</b> Restock <b>Aisle 1</b> shelves and ring up customers at the Register.</li>
+        <li><b>Step 1:</b> Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>${eid}</b>) to clock in.</li>
+        <li><b>Step 2:</b> Restock <b>Aisle 1</b>, scan customer items <b>[E]</b>, and ring them up at the Register.</li>
       </ul>`
     );
   }
