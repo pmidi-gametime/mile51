@@ -108,6 +108,60 @@ class SoundEngine {
     this.tone(95, 0.25, 'sawtooth', 0.2, 0);
   }
 
+  arShot() {
+    this.noise(0.085, 0.24, 2400);
+    this.tone(165, 0.06, 'sawtooth', 0.14, 0);
+  }
+
+  flamethrowerBurst() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const dur = 0.22;
+    const sampleCount = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * (0.55 + 0.45 * env);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.4;
+    const now = ctx.currentTime;
+    filter.frequency.setValueAtTime(380, now);
+    filter.frequency.exponentialRampToValueAtTime(780, now + 0.09);
+    filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.02, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+
+    // Low-frequency flame rumble
+    const osc = ctx.createOscillator();
+    const oscFilter = ctx.createBiquadFilter();
+    const oscGain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(72, now);
+    oscFilter.type = 'lowpass';
+    oscFilter.frequency.value = 190;
+    oscGain.gain.setValueAtTime(0.09, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.002, now + 0.2);
+    osc.connect(oscFilter);
+    oscFilter.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
   reload() {
     this.tone(240, 0.06, 'square', 0.06, 0);
     this.tone(360, 0.07, 'square', 0.07, 0.14);

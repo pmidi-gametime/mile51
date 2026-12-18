@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gameState, settings } from './state.js';
 import { sound } from './audio.js';
+import { createFlameSpriteTexture } from './textures.js?v=12';
 
 export class PlayerController {
   constructor(camera, domElement, world) {
@@ -25,6 +26,10 @@ export class PlayerController {
     this.reloadAnim = 0;
     this.hitPunchTimer = 0;
     this.hitPunchDir = 1;
+    this.isMouseDown = false;
+    this.fireCooldown = 0;
+    this.flameParticles = [];
+    this.flameTex = createFlameSpriteTexture();
 
     // Built-in flashlight
     this.flashlight = new THREE.SpotLight(0xfff5dc, 0, 38, Math.PI / 5.0, 0.45, 1.0);
@@ -237,20 +242,41 @@ export class PlayerController {
         this.currentInteractTarget.onInteract();
         return;
       }
-      this.fireEquipped();
+      this.isMouseDown = true;
+      if (this.fireCooldown <= 0) {
+        const item = gameState.slots[gameState.selectedSlot];
+        this.fireEquipped();
+        if (item && item.id === 'ar') this.fireCooldown = 0.11;
+        else if (item && item.id === 'flamethrower') this.fireCooldown = 0.095;
+        else if (item && item.id === 'aa12') this.fireCooldown = 0.24;
+        else this.fireCooldown = 0.18;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.isMouseDown = false;
+    });
+
+    window.addEventListener('blur', () => {
+      this.isMouseDown = false;
     });
 
     document.addEventListener('pointerlockchange', () => {
       this.isLocked = document.pointerLockElement === this.domElement;
-      if (!this.isLocked && this.onTogglePause) {
-        this.onTogglePause();
+      if (!this.isLocked) {
+        this.isMouseDown = false;
+        if (this.onTogglePause) this.onTogglePause();
       }
     });
   }
 
   requestLock() {
     if (this.domElement.requestPointerLock) {
-      this.domElement.requestPointerLock();
+      try {
+        Promise.resolve(this.domElement.requestPointerLock()).catch(() => {});
+      } catch {
+        // Ignore pointer lock rejections in restricted environments
+      }
     }
   }
 
@@ -297,8 +323,11 @@ export class PlayerController {
     this.muzzleTimer = 0.065;
     if (item.id === 'tranq') sound.tranqShot();
     else if (item.id === 'shotgun' || item.id === 'aa12') sound.shotgunBlast();
-    else if (item.id === 'ar') sound.noise(0.1, 0.22, 1600);
-    else if (item.id === 'flamethrower') sound.noise(0.18, 0.18, 800);
+    else if (item.id === 'ar') sound.arShot();
+    else if (item.id === 'flamethrower') {
+      sound.flamethrowerBurst();
+      this.spawnFlameBurst();
+    }
 
     if (this.onFireCallback) {
       this.onFireCallback(item);
@@ -430,13 +459,86 @@ export class PlayerController {
     this.syncCamera();
   }
 
+  spawnFlameBurst() {
+    const sc = (this.world && this.world.scene) || this.camera.parent;
+    if (!sc) return;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).normalize();
+    const origin = this.camera.position.clone()
+      .addScaledVector(forward, 0.72)
+      .addScaledVector(right, 0.2)
+      .addScaledVector(up, -0.14);
+
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.flameTex,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.position.copy(origin).addScaledVector(forward, i * 0.12);
+      const startScale = 0.24 + Math.random() * 0.12;
+      sp.scale.set(startScale, startScale, 1);
+      sc.add(sp);
+
+      const vel = forward.clone().multiplyScalar(11.5 + Math.random() * 4.5)
+        .addScaledVector(right, (Math.random() - 0.5) * 1.9)
+        .addScaledVector(up, (Math.random() - 0.35) * 1.4 + 0.55);
+
+      this.flameParticles.push({
+        sprite: sp,
+        vel,
+        age: 0,
+        life: 0.28 + Math.random() * 0.14,
+        startScale,
+      });
+    }
+  }
+
+  updateFlameParticles(dt) {
+    const sc = (this.world && this.world.scene) || this.camera.parent;
+    for (let i = this.flameParticles.length - 1; i >= 0; i--) {
+      const p = this.flameParticles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        if (sc) sc.remove(p.sprite);
+        p.sprite.material.dispose();
+        this.flameParticles.splice(i, 1);
+        continue;
+      }
+      const t = p.age / p.life;
+      p.sprite.position.addScaledVector(p.vel, dt);
+      p.vel.y += 1.8 * dt;
+      const s = p.startScale + t * 0.72;
+      p.sprite.scale.set(s, s, 1);
+      p.sprite.material.opacity = Math.max(0, (1 - t) * 0.95);
+      p.sprite.material.rotation += dt * 7;
+    }
+  }
+
   update(dt, extraInteractables = []) {
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    this.updateFlameParticles(dt);
+
     if (!this.isLocked) {
       if (this.hitPunchTimer > 0) {
       this.hitPunchTimer = Math.max(0, this.hitPunchTimer - dt);
     }
     this.syncCamera();
       return;
+    }
+
+    if (this.isMouseDown && !gameState.inVehicle && this.fireCooldown <= 0) {
+      const item = gameState.slots[gameState.selectedSlot];
+      if (item && (item.id === 'ar' || item.id === 'flamethrower' || item.id === 'aa12')) {
+        this.fireEquipped();
+        if (item.id === 'ar') this.fireCooldown = 0.11;
+        else if (item.id === 'flamethrower') this.fireCooldown = 0.095;
+        else this.fireCooldown = 0.24;
+      }
     }
 
     if (gameState.inVehicle) {

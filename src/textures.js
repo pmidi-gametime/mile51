@@ -530,3 +530,162 @@ export function loadSpriteTexture(url, opts = {}) {
   img.src = url;
   return tex;
 }
+
+export function createCommandoSpriteTexture(backView = false) {
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 72;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 48, 72);
+
+  // Combat boots
+  ctx.fillStyle = '#141517';
+  ctx.fillRect(15, 64, 7, 7);
+  ctx.fillRect(26, 64, 7, 7);
+  ctx.fillStyle = '#26292e';
+  ctx.fillRect(16, 65, 4, 2);
+  ctx.fillRect(27, 65, 4, 2);
+
+  // Camo fatigues (legs)
+  ctx.fillStyle = '#2c3829';
+  ctx.fillRect(15, 44, 7, 21);
+  ctx.fillRect(26, 44, 7, 21);
+  ctx.fillStyle = '#1d261b';
+  ctx.fillRect(16, 48, 3, 5);
+  ctx.fillRect(28, 52, 4, 6);
+  ctx.fillStyle = '#3f4a37';
+  ctx.fillRect(18, 55, 3, 4);
+  ctx.fillRect(27, 46, 3, 4);
+  // Knee pads
+  ctx.fillStyle = '#191c1e';
+  ctx.fillRect(15, 52, 7, 4);
+  ctx.fillRect(26, 52, 7, 4);
+
+  // Torso / Tactical vest
+  ctx.fillStyle = '#2a3428';
+  ctx.fillRect(12, 22, 24, 23);
+  ctx.fillStyle = '#1b2022';
+  ctx.fillRect(14, 23, 20, 20);
+  // Shoulder pads
+  ctx.fillStyle = '#242a2c';
+  ctx.fillRect(10, 22, 5, 8);
+  ctx.fillRect(33, 22, 5, 8);
+
+  // Arms
+  ctx.fillStyle = '#2c3829';
+  ctx.fillRect(9, 28, 5, 14);
+  ctx.fillRect(34, 28, 5, 14);
+  // Gloves
+  ctx.fillStyle = '#151718';
+  ctx.fillRect(9, 40, 5, 4);
+  ctx.fillRect(34, 40, 5, 4);
+
+  if (backView) {
+    // Radio pack & antenna
+    ctx.fillStyle = '#22282a';
+    ctx.fillRect(16, 25, 16, 15);
+    ctx.fillStyle = '#353d3f';
+    ctx.fillRect(18, 27, 12, 10);
+    ctx.fillStyle = '#141718';
+    ctx.fillRect(30, 12, 2, 15);
+    // Helmet back
+    ctx.fillStyle = '#1d241f';
+    ctx.fillRect(16, 6, 16, 14);
+    ctx.fillStyle = '#2c352e';
+    ctx.fillRect(18, 8, 12, 8);
+    ctx.fillStyle = '#15181a';
+    ctx.fillRect(18, 18, 12, 4);
+  } else {
+    // Vest pouches & belt
+    ctx.fillStyle = '#2e3536';
+    ctx.fillRect(15, 29, 5, 6);
+    ctx.fillRect(21, 29, 6, 6);
+    ctx.fillRect(28, 29, 5, 6);
+    ctx.fillStyle = '#121516';
+    ctx.fillRect(14, 39, 20, 3);
+    // Assault rifle held across chest
+    ctx.fillStyle = '#121417';
+    ctx.fillRect(10, 33, 27, 4);
+    ctx.fillRect(20, 36, 4, 6);
+    ctx.fillStyle = '#2c3138';
+    ctx.fillRect(14, 32, 14, 2);
+    // Head / Balaclava + Helmet + Green NVG Visor
+    ctx.fillStyle = '#15181a';
+    ctx.fillRect(17, 12, 14, 10);
+    ctx.fillStyle = '#1d241f';
+    ctx.fillRect(15, 5, 18, 10);
+    ctx.fillStyle = '#2d3730';
+    ctx.fillRect(17, 6, 14, 5);
+    // Glowing NVG goggles
+    ctx.fillStyle = '#0e1210';
+    ctx.fillRect(17, 12, 14, 4);
+    ctx.fillStyle = '#58ff7a';
+    ctx.fillRect(19, 13, 4, 2);
+    ctx.fillRect(25, 13, 4, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createFlameSpriteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 32, 32);
+
+  // Outer crimson-orange jagged flame silhouette
+  ctx.fillStyle = 'rgba(220, 48, 14, 0.88)';
+  ctx.beginPath();
+  ctx.moveTo(16, 1);
+  ctx.lineTo(22, 8);
+  ctx.lineTo(27, 6);
+  ctx.lineTo(25, 14);
+  ctx.lineTo(30, 18);
+  ctx.lineTo(25, 25);
+  ctx.lineTo(20, 30);
+  ctx.lineTo(12, 30);
+  ctx.lineTo(6, 24);
+  ctx.lineTo(3, 17);
+  ctx.lineTo(8, 13);
+  ctx.lineTo(6, 6);
+  ctx.lineTo(12, 9);
+  ctx.closePath();
+  ctx.fill();
+
+  // Mid orange-amber flame
+  ctx.fillStyle = 'rgba(255, 138, 28, 0.94)';
+  ctx.beginPath();
+  ctx.moveTo(16, 5);
+  ctx.lineTo(21, 12);
+  ctx.lineTo(24, 18);
+  ctx.lineTo(20, 26);
+  ctx.lineTo(12, 26);
+  ctx.lineTo(8, 18);
+  ctx.lineTo(11, 11);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bright yellow-white core
+  ctx.fillStyle = 'rgba(255, 244, 165, 0.98)';
+  ctx.beginPath();
+  ctx.moveTo(16, 11);
+  ctx.lineTo(20, 18);
+  ctx.lineTo(18, 24);
+  ctx.lineTo(14, 24);
+  ctx.lineTo(12, 18);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}

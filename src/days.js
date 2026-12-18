@@ -27,6 +27,7 @@ export class DayDirector {
     this.day1PeekTimer = 22;
     this.day1PeekDone = false;
     this.onDay1Peek = null;
+    this.onDay15Morph = null;
     this.extraChoresRemaining = 0;
     this.pendingChoreTimers = 0;
     this.pendingMonsterSpawns = 0;
@@ -320,12 +321,12 @@ export class DayDirector {
     } else if (day === 15) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd15_boss', label: 'Follow Cleaner outside & drop the 10-ft Anomaly' },
+        { id: 'd15_boss', label: 'Survive the Cleaner\'s transformation & drop the Boss' },
       ]);
       this.showBriefing(
         'ACT II FINALE',
-        'DAY 15 — DAWN & THE CLEANER\'S LAST STAND',
-        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—someone is sprinting up to the front door.</p>`
+        'DAY 15 — DAWN & THE CLEANER\'S TRANSFORMATION',
+        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—the Cleaner is stumbling up to the front door, and something is terribly wrong with him.</p>`
       );
     } else if (day === 16) {
       gameState.hasHeatVisor = true;
@@ -697,29 +698,35 @@ export class DayDirector {
     } else if (d === 14) {
       this.onSubtitle('Clocked in for the overnight lockdown. Stay sharp.');
     } else if (d === 15) {
-      this.onSubtitle('The Cleaner bursts in blood-soaked and sprints outside—FOLLOW HIM!');
-      const cleaner = this.entities.spawnCleaner([new THREE.Vector3(2.5, 0, 12.5)], null);
-      this.pendingMonsterSpawns += 1;
-      setTimeout(() => {
-        this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
+      this.onSubtitle('The Cleaner stumbles through the front door...');
+      const cleaner = this.entities.spawnCleaner([new THREE.Vector3(1.2, 0, 1.8)], null);
+      const spawnTransformedBoss = () => {
         if (gameState.day !== 15) return;
-        if (cleaner) cleaner.mesh.visible = false;
+        if (cleaner) {
+          cleaner.mesh.visible = false;
+          cleaner.state = 'gone';
+        }
         this.entities.spawnMutant({
           variant: 'Boss',
           entryType: 'direct',
-          x: 2.5,
-          z: 18.0,
+          x: 1.2,
+          z: 1.8,
           onDowned: () => {
             this.chores.completeChore('d15_boss');
             this.showBriefing(
               'THE CLEANER\'S DYING WORDS',
               'TAKE MY JOB AT THE FACILITY',
-              `<p>The 10-foot anomaly collapses in the gravel. The Cleaner gasps: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
+              `<p>The 10-foot anomaly collapses. The Cleaner gasps from the wreckage: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
               <p>Two black-suit agents pull up in a luxury limo and escort you through a dozen electric fences into <b>Act III</b>.</p>`
             );
           },
         });
-      }, 3200);
+      };
+      if (this.onDay15Morph && cleaner) {
+        this.onDay15Morph(cleaner, spawnTransformedBoss);
+      } else {
+        setTimeout(spawnTransformedBoss, 3200);
+      }
     } else if (d === 16) {
       this.entities.spawnSquad(4, -140, 5.2);
       this.onSubtitle('Strike Squad deployed! Head out the blast doors and eliminate 3 desert anomalies.');

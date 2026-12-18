@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
-import { loadSpriteTexture } from './textures.js?v=12';
+import { loadSpriteTexture, createCommandoSpriteTexture } from './textures.js?v=12';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -23,6 +23,8 @@ const SPRITE_TEXTURES = {
   customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png', { backView: true }),
   customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png', { backView: true }),
   cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png', { backView: true }),
+  commando: createCommandoSpriteTexture(false),
+  commandoBack: createCommandoSpriteTexture(true),
 };
 
 const AMBUSH_SPOTS = [
@@ -738,25 +740,65 @@ export class EntityManager {
   spawnSquad(count = 4, baseX = 0, baseZ = 5.2) {
     const offsets = [[-1.5, 1.5], [1.5, 1.5], [-2.2, 3.0], [2.2, 3.0]];
     for (let i = 0; i < count; i++) {
-      const model = makeHumanoid({ height: 1.78, shirtColor: 0x242c24, skinColor: 0xc8a484 });
+      const spriteObj = makeBillboardGroup(SPRITE_TEXTURES.commando, 1.15, 1.85);
       const [ox, oz] = offsets[i % offsets.length];
-      model.group.position.set(baseX + ox, 0, baseZ + oz);
-      this.scene.add(model.group);
+      spriteObj.group.position.set(baseX + ox, 0, baseZ + oz);
+      this.scene.add(spriteObj.group);
       this.entities.push({
         id: `trooper_${i}_${Date.now()}`,
         kind: 'trooper',
-        mesh: model.group,
-        rig: model.rig,
+        mesh: spriteObj.group,
+        standPlane: spriteObj.plane,
+        frontTex: SPRITE_TEXTURES.commando,
+        backTex: SPRITE_TEXTURES.commandoBack,
+        isSprite: true,
         walkCycle: 0,
         offsetX: ox,
         offsetZ: oz,
         fireCooldown: 0.4 + Math.random() * 0.6,
+        fireFlashTimer: 0,
         state: 'active',
       });
     }
   }
 
+  setCleanerMorphFrame(cleanerEnt, useBoss, tintHex = 0xffffff) {
+    if (!cleanerEnt || !cleanerEnt.standPlane) return;
+    const targetTex = useBoss ? SPRITE_TEXTURES.minotaur : SPRITE_TEXTURES.cleaner;
+    if (cleanerEnt.standPlane.material.map !== targetTex) {
+      cleanerEnt.standPlane.material.map = targetTex;
+      cleanerEnt.standPlane.material.needsUpdate = true;
+    }
+    cleanerEnt.standPlane.material.color.setHex(tintHex);
+  }
+
   tryBagEntity(ent) {
+    const isWitness = ent.kind === 'customer';
+    const labelVariant = isWitness ? 'Witness' : ent.variant;
+
+    if (gameState.day >= 16) {
+      const freeIdx = gameState.slots.findIndex((s) => !s);
+      if (freeIdx !== -1) {
+        gameState.slots[freeIdx] = createBaggedSpecimenItem(labelVariant, ent.alive, isWitness);
+        gameState.selectedSlot = freeIdx;
+      }
+      ent.state = 'bagged';
+      ent.interactable.enabled = false;
+      ent.mesh.visible = false;
+      sound.pickup();
+      if (isWitness) {
+        this.onSubtitle('Bagged witness (infinite Facility bags) — secured by Strike Team.');
+      } else {
+        this.onSubtitle(
+          freeIdx !== -1
+            ? `Bagged ${ent.alive ? 'live' : 'dead'} ${ent.variant} specimen (infinite Facility bags).`
+            : `Bagged ${ent.alive ? 'live' : 'dead'} ${ent.variant} specimen — secured by Strike Team!`
+        );
+        if (this.onSpecimenBagged) this.onSpecimenBagged(ent);
+      }
+      return true;
+    }
+
     const slot = gameState.slots[gameState.selectedSlot];
     const bagSlotIdx = slot && slot.id === 'specimen_bag'
       ? gameState.selectedSlot
@@ -767,8 +809,6 @@ export class EntityManager {
       return false;
     }
 
-    const isWitness = ent.kind === 'customer';
-    const labelVariant = isWitness ? 'Witness' : ent.variant;
     gameState.slots[bagSlotIdx] = createBaggedSpecimenItem(labelVariant, ent.alive, isWitness);
     gameState.selectedSlot = bagSlotIdx;
     ent.state = 'bagged';
@@ -1233,12 +1273,18 @@ export class EntityManager {
         const activeMutant = this.entities.find(
           (m) => m.kind === 'mutant' && (m.state === 'active' || m.state === 'staggered' || m.state === 'browsing' || m.state === 'waiting') && m.mesh.visible
         );
+        e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
+        if (e.fireFlashTimer > 0) e.fireFlashTimer = Math.max(0, e.fireFlashTimer - dt);
+        if (e.standPlane) {
+          e.standPlane.material.color.setHex(e.fireFlashTimer > 0 ? 0xffe48a : 0xffffff);
+        }
+
         if (cmd === 'hold') {
-          if (e.rig) {
-            e.rig.legL.rotation.x *= 0.85;
-            e.rig.legR.rotation.x *= 0.85;
+          e.mesh.position.y = 0;
+          if (e.standPlane && e.frontTex && e.standPlane.material.map !== e.frontTex) {
+            e.standPlane.material.map = e.frontTex;
+            e.standPlane.material.needsUpdate = true;
           }
-          if (activeMutant) e.mesh.lookAt(activeMutant.mesh.position.x, 0, activeMutant.mesh.position.z);
         } else {
           const targetX = playerPos.x + (e.offsetX || 0);
           const targetZ = playerPos.z + (e.offsetZ || 0);
@@ -1247,18 +1293,30 @@ export class EntityManager {
           const dist = Math.hypot(dx, dz);
           if (dist > 0.75) {
             const spd = dist > 5 ? 5.2 : 3.6;
+            const prevX = e.mesh.position.x;
+            const prevZ = e.mesh.position.z;
             this.moveEntityWithCollision(e, (dx / dist) * spd * dt, (dz / dist) * spd * dt, 0.3);
-            e.mesh.lookAt(targetX, 0, targetZ);
-            if (e.rig) {
-              e.walkCycle = (e.walkCycle || 0) + dt * 9;
-              const s = Math.sin(e.walkCycle);
-              e.rig.legL.rotation.x = s * 0.55;
-              e.rig.legR.rotation.x = -s * 0.55;
-              e.rig.armL.rotation.x = -0.7;
-              e.rig.armR.rotation.x = -0.7;
+            const movedX = e.mesh.position.x - prevX;
+            const movedZ = e.mesh.position.z - prevZ;
+            const movedLen = Math.hypot(movedX, movedZ);
+            if (e.standPlane && e.frontTex && e.backTex && movedLen > 0.0005) {
+              const toPx = playerPos.x - e.mesh.position.x;
+              const toPz = playerPos.z - e.mesh.position.z;
+              const dot = (movedX * toPx + movedZ * toPz) / (movedLen * (Math.hypot(toPx, toPz) || 1));
+              const wantTex = dot < -0.25 ? e.backTex : e.frontTex;
+              if (e.standPlane.material.map !== wantTex) {
+                e.standPlane.material.map = wantTex;
+                e.standPlane.material.needsUpdate = true;
+              }
             }
-          } else if (activeMutant) {
-            e.mesh.lookAt(activeMutant.mesh.position.x, 0, activeMutant.mesh.position.z);
+            e.walkCycle = (e.walkCycle || 0) + dt * 9;
+            e.mesh.position.y = Math.abs(Math.sin(e.walkCycle)) * 0.06;
+          } else {
+            e.mesh.position.y = 0;
+            if (e.standPlane && e.frontTex && e.standPlane.material.map !== e.frontTex) {
+              e.standPlane.material.map = e.frontTex;
+              e.standPlane.material.needsUpdate = true;
+            }
           }
         }
         // Squad gunfire suppression against active mutants
@@ -1267,7 +1325,8 @@ export class EntityManager {
           const mDist = e.mesh.position.distanceTo(activeMutant.mesh.position);
           if (e.fireCooldown <= 0 && mDist < 22) {
             e.fireCooldown = cmd === 'suppress' ? 0.65 : 1.15;
-            sound.noise(0.06, 0.14, 1500);
+            e.fireFlashTimer = 0.09;
+            sound.arShot();
             if (!activeMutant.isMinotaur && !activeMutant.isFireWeak) {
               activeMutant.hitFlashTimer = 0.12;
               if (activeMutant.isBoss) {

@@ -68,6 +68,9 @@ let shiftClockSec = 0;
 let cleanerCutsceneTarget = null;
 let cleanerCutsceneDone = null;
 let cleanerHoldTimer = 0;
+let day15MorphPhase = 0;
+let day15ChimePlayed = false;
+let day15GlitchPlayed = false;
 const sanityFxEl = document.getElementById('sanity-fx');
 
 function startCleanerIntroCutscene(cleanerEnt, onDone) {
@@ -84,6 +87,26 @@ function startCleanerIntroCutscene(cleanerEnt, onDone) {
   player.exitLock();
   ui.el.hud.classList.add('hidden');
   ui.el.introCaption.textContent = 'A towering man in a dark suit and sunglasses steps through the front door...';
+  ui.el.introOverlay.classList.remove('hidden');
+}
+
+function startDay15MorphCutscene(cleanerEnt, onDone) {
+  ignorePauseUntil = performance.now() + 500;
+  mode = 'day15_morph';
+  introTimer = 0;
+  day15MorphPhase = 0;
+  day15ChimePlayed = false;
+  day15GlitchPlayed = false;
+  cleanerCutsceneTarget = cleanerEnt;
+  cleanerCutsceneDone = onDone;
+  if (cleanerEnt && cleanerEnt.mesh) {
+    cleanerEnt.mesh.position.set(2.5, 0, 8.2);
+    cleanerEnt.prevZ = 8.2;
+    cleanerEnt.mesh.scale.set(1, 1, 1);
+  }
+  player.exitLock();
+  ui.el.hud.classList.add('hidden');
+  ui.el.introCaption.textContent = 'The Cleaner stumbles through the front door, drenched in blood...';
   ui.el.introOverlay.classList.remove('hidden');
 }
 
@@ -189,6 +212,8 @@ director.onDay1Peek = () => {
     }
   });
 };
+
+director.onDay15Morph = (cleanerEnt, onDone) => startDay15MorphCutscene(cleanerEnt, onDone);
 
 const harvestMinigame = new HarvestMinigame(
   (msg) => {
@@ -675,6 +700,24 @@ function finishCutscene() {
     cleanerCutsceneDone = null;
     cleanerCutsceneTarget = null;
     if (cb) cb();
+  } else if (mode === 'day15_morph') {
+    camera.fov = 72;
+    camera.updateProjectionMatrix();
+    ui.el.introOverlay.classList.add('hidden');
+    ui.el.hud.classList.remove('hidden');
+    // Face player toward transformed Boss at (1.2, 1.8)
+    const dx = 1.2 - player.position.x;
+    const dz = 1.8 - player.position.z;
+    player.yaw = Math.atan2(-dx, -dz);
+    player.pitch = 0;
+    player.syncCamera();
+    ignorePauseUntil = performance.now() + 600;
+    mode = 'playing';
+    const cb = cleanerCutsceneDone;
+    cleanerCutsceneDone = null;
+    cleanerCutsceneTarget = null;
+    if (cb) cb();
+    player.requestLock();
   }
 }
 
@@ -1150,6 +1193,58 @@ function animate(now) {
       }
     }
     if (introTimer >= 7.5 || cleanerHoldTimer >= 1.2) {
+      finishCutscene();
+    }
+  } else if (mode === 'day15_morph') {
+    introTimer += dt;
+    if (introTimer < 3.4) {
+      // Phase 1: Cleaner walks in through front door while camera pans & zooms in
+      entities.update(dt * 0.72, camera.position);
+      const t = Math.min(1, introTimer / 3.4);
+      camera.fov = 72 - t * 24;
+      camera.updateProjectionMatrix();
+      camera.position.set(-1.0 + t * 1.1, 1.48, 2.2 - t * 0.4);
+      if (cleanerCutsceneTarget) {
+        const cp = cleanerCutsceneTarget.mesh.position;
+        camera.lookAt(cp.x, 1.55, cp.z);
+        if (!day15ChimePlayed && cp.z <= 6.0) {
+          day15ChimePlayed = true;
+          sound.doorChime();
+        }
+      }
+    } else {
+      // Phase 2: Cleaner stops and mutates into the Boss monster
+      if (day15MorphPhase === 0) {
+        day15MorphPhase = 1;
+        sound.monsterArrival();
+        ui.el.introCaption.textContent = 'His bones snap and lengthen—his suit tears apart as he mutates before your eyes!';
+      }
+      const mt = Math.min(1, (introTimer - 3.4) / 2.8);
+      if (!day15GlitchPlayed && mt >= 0.45) {
+        day15GlitchPlayed = true;
+        sound.glitchBurst();
+      }
+      camera.fov = 48 - mt * 6;
+      camera.updateProjectionMatrix();
+      const shakeX = (Math.random() - 0.5) * 0.05 * mt;
+      const shakeY = (Math.random() - 0.5) * 0.05 * mt;
+      camera.position.set(0.1 + shakeX, 1.48 + shakeY, 1.8);
+      if (cleanerCutsceneTarget) {
+        const cp = cleanerCutsceneTarget.mesh.position;
+        // Accelerating strobe between cleaner & minotaur boss sprite, settling on minotaur
+        const strobeFreq = 7 + mt * 20;
+        const useBoss = mt > 0.78 || Math.sin(introTimer * strobeFreq * Math.PI) > 0;
+        const tint = mt > 0.8 ? 0xffffff : (Math.sin(introTimer * 35) > 0 ? 0xff3322 : 0xffffff);
+        entities.setCleanerMorphFrame(cleanerCutsceneTarget, useBoss, tint);
+        const s = 1.0 + mt * 0.45;
+        cleanerCutsceneTarget.mesh.scale.set(s, s, s);
+        cleanerCutsceneTarget.mesh.position.x = 1.2 + (Math.random() - 0.5) * 0.08 * (1 - mt * 0.4);
+        cleanerCutsceneTarget.mesh.position.z = 1.8 + (Math.random() - 0.5) * 0.08 * (1 - mt * 0.4);
+        cleanerCutsceneTarget.mesh.lookAt(camera.position.x, 0, camera.position.z);
+        camera.lookAt(cp.x, 1.55 + mt * 0.2, cp.z);
+      }
+    }
+    if (introTimer >= 6.2) {
       finishCutscene();
     }
   } else if (mode === 'playing') {
