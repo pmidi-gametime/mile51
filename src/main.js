@@ -14,21 +14,25 @@ import {
   giveItemToFreeSlot,
   hasSavedGame,
   loadSavedGame,
+  resetKeybinds,
   resetStateForNewGame,
   restoreFromDayStart,
   saveGame,
   setBrightness,
+  setKeybind,
   setMouseSensitivity,
   settings,
   snapshotForDayStart,
   toggleInvertY,
+  formatKeyCode,
+  KEYBIND_LABELS,
 } from './state.js';
 import { HarvestMinigame } from './minigames.js';
 import { createTextures } from './textures.js?v=12';
 import { UIController } from './ui.js?v=4';
 import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
-import { buildFacility, FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES, getFacilityZoneAt } from './facility.js';
+import { buildFacility, FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES, getFacilityZoneAt } from './facility.js?v=2';
 
 const canvas = document.getElementById('webgl-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -158,6 +162,9 @@ function closeDialogue() {
 }
 
 function onPlayerDeath(reason, title = 'YOU DIED') {
+  if (gameState.day === 25) {
+    sound.playVoice('cleaner_day25_death', 1.0);
+  }
   mode = 'dead';
   player.exitLock();
   ui.el.hud.classList.add('hidden');
@@ -215,12 +222,30 @@ director.onDay1Peek = () => {
     if (gameState.day === 1 && !gameState.powerOut) {
       world.setStorePower(true);
       player.setFlashlight(false);
+      sound.playVoice('mc_day1_peek', 1.0);
       ui.showSubtitle('...Was something just peeking over the back aisle?');
     }
   });
 };
 
 director.onDay15Morph = (cleanerEnt, onDone) => startDay15MorphCutscene(cleanerEnt, onDone);
+
+entities.onMonsterTeleport = () => {
+  sound.glitchBurst();
+  if (gameState.day >= 16 && gameState.day <= 21) {
+    facility.triggerTeleportFlicker(1.2);
+  } else {
+    world.triggerTeleportFlicker(1.15);
+  }
+};
+
+facility.setOnDoorOpened((roomId) => {
+  if (roomId && entities.triggerRoomJumpScare(roomId)) {
+    player.triggerHitPunch();
+    facility.triggerTeleportFlicker(1.3);
+    ui.showSubtitle('AMBUSH! Something was hiding right behind that door!');
+  }
+});
 
 const harvestMinigame = new HarvestMinigame(
   (msg) => {
@@ -602,7 +627,10 @@ function beginDayPlay(dayNum) {
   }
   maze.group.visible = dayNum === 25;
   facility.group.visible = isFacilityDay;
-  if (isFacilityDay) facility.updateLighting(false, 0);
+  if (isFacilityDay) {
+    facility.updateLighting(false, 0);
+    facility.setBlastDoorOpen(false, true);
+  }
   if (dayNum === 25) {
     world.colliders.push(...maze.colliders);
   } else if (isFacilityDay) {
@@ -987,14 +1015,14 @@ function renderTacMapModal() {
   ctx.fillStyle = '#061012';
   ctx.fillRect(0, 0, w, h);
 
-  const toX = (wx) => ((wx - FACILITY_OFFSET_X + 36) / 72) * w;
-  const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 32) / 68) * h;
+  const toX = (wx) => ((wx - FACILITY_OFFSET_X + 48) / 96) * w;
+  const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 44) / 80) * h;
 
   for (const z of FACILITY_ZONES) {
-    const rx = ((z.minX + 36) / 72) * w;
-    const ry = ((z.minZ + 32) / 68) * h;
-    const rw = ((z.maxX - z.minX) / 72) * w;
-    const rh = ((z.maxZ - z.minZ) / 68) * h;
+    const rx = ((z.minX + 48) / 96) * w;
+    const ry = ((z.minZ + 44) / 80) * h;
+    const rw = ((z.maxX - z.minX) / 96) * w;
+    const rh = ((z.maxZ - z.minZ) / 80) * h;
     ctx.fillStyle = 'rgba(20, 44, 48, 0.58)';
     ctx.fillRect(rx, ry, rw, rh);
     ctx.strokeStyle = '#33656e';
@@ -1004,6 +1032,18 @@ function renderTacMapModal() {
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(z.name, rx + rw / 2, ry + 16);
+  }
+
+  for (const sr of FACILITY_SIDE_ROOMS) {
+    const rx = ((sr.minX + 48) / 96) * w;
+    const ry = ((sr.minZ + 44) / 80) * h;
+    const rw = ((sr.maxX - sr.minX) / 96) * w;
+    const rh = ((sr.maxZ - sr.minZ) / 80) * h;
+    ctx.fillStyle = 'rgba(34, 52, 58, 0.78)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = '#e6a23c';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(rx, ry, rw, rh);
   }
 
   // Player cyan dot
@@ -1077,8 +1117,8 @@ if (tacCanvasEl) {
     const cx = ((ev.clientX - rect.left) / rect.width) * tacCanvasEl.width;
     const cy = ((ev.clientY - rect.top) / rect.height) * tacCanvasEl.height;
 
-    const toX = (wx) => ((wx - FACILITY_OFFSET_X + 36) / 72) * tacCanvasEl.width;
-    const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 32) / 68) * tacCanvasEl.height;
+    const toX = (wx) => ((wx - FACILITY_OFFSET_X + 48) / 96) * tacCanvasEl.width;
+    const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 44) / 80) * tacCanvasEl.height;
 
     // 1. Check if user clicked a living commando dot
     const troopers = entities.entities.filter((e) => e.kind === 'trooper' && e.state !== 'dead');
@@ -1093,8 +1133,8 @@ if (tacCanvasEl) {
     }
 
     // 2. Otherwise check which Facility zone was clicked & dispatch
-    const lx = (cx / tacCanvasEl.width) * 72 - 36;
-    const lz = (cy / tacCanvasEl.height) * 68 - 32;
+    const lx = (cx / tacCanvasEl.width) * 96 - 48;
+    const lz = (cy / tacCanvasEl.height) * 80 - 44;
     const zone = FACILITY_ZONES.find((z) => lx >= z.minX && lx <= z.maxX && lz >= z.minZ && lz <= z.maxZ);
     if (!zone) return;
 
@@ -1138,13 +1178,100 @@ for (const [btnId, cmdMode] of [['btn-tac-follow', 'follow'], ['btn-tac-suppress
   }
 }
 
+let rebindingAction = null;
+let keybindsReturnTo = 'title'; // 'title' | 'pause'
+
+function renderKeybindsModal() {
+  const grid = document.getElementById('keybinds-grid');
+  if (!grid) return;
+  const kb = settings.keybinds || {};
+  grid.innerHTML = Object.keys(KEYBIND_LABELS).map((action) => {
+    const isListening = rebindingAction === action;
+    const label = isListening ? 'PRESS KEY...' : formatKeyCode(kb[action]);
+    return `<div class="keybind-row">
+      <span>${KEYBIND_LABELS[action]}</span>
+      <button class="keybind-btn ${isListening ? 'listening' : ''}" data-action="${action}">${label}</button>
+    </div>`;
+  }).join('');
+  grid.querySelectorAll('.keybind-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rebindingAction = btn.dataset.action;
+      renderKeybindsModal();
+    });
+  });
+}
+
+function openKeybindsModal(fromWhere) {
+  keybindsReturnTo = fromWhere;
+  rebindingAction = null;
+  renderKeybindsModal();
+  document.getElementById('keybinds-modal').classList.remove('hidden');
+}
+
+function closeKeybindsModal() {
+  rebindingAction = null;
+  document.getElementById('keybinds-modal').classList.add('hidden');
+  if (keybindsReturnTo === 'pause') {
+    mode = 'paused';
+    document.getElementById('pause-modal').classList.remove('hidden');
+  } else {
+    mode = 'title';
+  }
+}
+
+const btnKbTitle = document.getElementById('btn-keybinds-title');
+if (btnKbTitle) btnKbTitle.addEventListener('click', () => openKeybindsModal('title'));
+const btnKbPause = document.getElementById('btn-keybinds-pause');
+if (btnKbPause) {
+  btnKbPause.addEventListener('click', () => {
+    document.getElementById('pause-modal').classList.add('hidden');
+    openKeybindsModal('pause');
+  });
+}
+const btnCloseKb = document.getElementById('btn-close-keybinds');
+if (btnCloseKb) btnCloseKb.addEventListener('click', closeKeybindsModal);
+const btnDoneKb = document.getElementById('btn-done-keybinds');
+if (btnDoneKb) btnDoneKb.addEventListener('click', closeKeybindsModal);
+const btnResetKb = document.getElementById('btn-reset-keybinds');
+if (btnResetKb) {
+  btnResetKb.addEventListener('click', () => {
+    resetKeybinds();
+    rebindingAction = null;
+    sound.pickup();
+    renderKeybindsModal();
+  });
+}
+
 document.addEventListener('keydown', (e) => {
+  const kbModal = document.getElementById('keybinds-modal');
+  if (kbModal && !kbModal.classList.contains('hidden')) {
+    if (rebindingAction) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        rebindingAction = null;
+      } else {
+        setKeybind(rebindingAction, e.code);
+        rebindingAction = null;
+        sound.pickup();
+      }
+      renderKeybindsModal();
+      return;
+    }
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeKeybindsModal();
+      return;
+    }
+  }
+
+  const kb = settings.keybinds || {};
   if (mode === 'dialogue' && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
     closeDialogue();
   } else if ((mode === 'intro' || mode === 'day_walkin' || mode === 'day_walkout' || mode === 'cleaner_intro') && e.code === 'Space') {
     finishCutscene();
-  } else if (mode === 'playing' && e.code === 'KeyV') {
+  } else if (mode === 'playing' && e.code === (kb.visor || 'KeyV')) {
     if (!gameState.hasHeatVisor) {
       ui.showSubtitle('Buy the Heat-Sensory Visor in the Armory Wardrobe first.');
     } else {
@@ -1154,7 +1281,7 @@ document.addEventListener('keydown', (e) => {
       sound.tone(520, 0.05, 'sine', 0.05);
       ui.showSubtitle(`Heat-Sensory Visor: ${gameState.heatVisorOn ? 'ON' : 'OFF'}`);
     }
-  } else if (mode === 'playing' && e.code === 'KeyC') {
+  } else if (mode === 'playing' && e.code === (kb.cameras || 'KeyC')) {
     if (!gameState.hasCameras) {
       ui.showSubtitle('Buy the Security Camera System in the Armory Wardrobe first.');
     } else {
@@ -1163,16 +1290,16 @@ document.addEventListener('keydown', (e) => {
       renderCctvFeeds();
       document.getElementById('cctv-modal').classList.remove('hidden');
     }
-  } else if (mode === 'playing' && (e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyB')) {
+  } else if (mode === 'playing' && (e.code === (kb.squadFollow || 'KeyZ') || e.code === (kb.squadSuppress || 'KeyX') || e.code === (kb.squadHold || 'KeyB'))) {
     if ([16, 17, 18, 21].includes(gameState.day)) {
-      gameState.squadCommand = e.code === 'KeyZ' ? 'follow' : e.code === 'KeyX' ? 'suppress' : 'hold';
+      gameState.squadCommand = e.code === (kb.squadFollow || 'KeyZ') ? 'follow' : e.code === (kb.squadSuppress || 'KeyX') ? 'suppress' : 'hold';
       entities.clearTrooperAssignments();
       const lbl = document.getElementById('squad-cmd-label');
       if (lbl) lbl.textContent = `MODE: ${gameState.squadCommand.toUpperCase()}`;
       sound.tone(440, 0.04, 'square', 0.04);
       ui.showSubtitle(`Strike Squad: ${gameState.squadCommand.toUpperCase()}`);
     }
-  } else if (mode === 'playing' && e.code === 'KeyM') {
+  } else if (mode === 'playing' && e.code === (kb.tacmap || 'KeyM')) {
     if (gameState.day >= 16 && gameState.day <= 21) {
       openTacMapModal();
     }
@@ -1416,8 +1543,9 @@ function animate(now) {
       const camZ = 17.5 - t * 12.0; // Parking lot -> South Blast Door (z=8) -> Command Room (z=5.5)
       camera.position.set(camX, 1.65 + bob, camZ);
       camera.lookAt(FACILITY_OFFSET_X, 1.65, -4.0);
-      if (!cutsceneChimePlayed && camZ <= 9.0) {
+      if (!cutsceneChimePlayed && camZ <= 12.0) {
         cutsceneChimePlayed = true;
+        facility.setBlastDoorOpen(true);
         sound.doorSlide();
       }
     } else {
@@ -1440,8 +1568,9 @@ function animate(now) {
       const camZ = 2.0 + t * 14.5; // Command Room -> South Blast Door (z=8) -> Parking Lot Van
       camera.position.set(camX, 1.65 + bob, camZ);
       camera.lookAt(FACILITY_OFFSET_X + 4.5, 1.3, 18.0);
-      if (!cutsceneChimePlayed && camZ >= 7.5) {
+      if (!cutsceneChimePlayed && camZ >= 5.0) {
         cutsceneChimePlayed = true;
+        facility.setBlastDoorOpen(true);
         sound.doorSlide();
       }
     } else {
@@ -1720,6 +1849,9 @@ function animate(now) {
   ];
   if (mode === 'playing' || mode === 'intro' || mode === 'day_walkin' || mode === 'day_walkout' || mode === 'cleaner_intro' || mode === 'day15_morph') {
     world.updateDoors(dt, doorActors, gameState.day, gameState.freezerUnlocked);
+  }
+  if (facility.group.visible) {
+    facility.updateDoors(dt);
   }
 
   renderer.render(scene, camera);

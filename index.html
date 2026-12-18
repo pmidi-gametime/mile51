@@ -67,6 +67,7 @@
             <input id="slider-sens-title" type="range" min="0.25" max="2.5" step="0.05" value="1.0" />
             <span id="val-sens-title">100%</span>
           </div>
+          <button id="btn-keybinds-title" class="btn-secondary">CONTROLS / KEYBINDS</button>
         </div>
         <div class="day-select-row">
           <span class="label">JUMP TO DAY (TEST):</span>
@@ -415,8 +416,27 @@
             <input id="slider-sens-pause" type="range" min="0.25" max="2.5" step="0.05" value="1.0" />
             <span id="val-sens-pause">100%</span>
           </div>
+          <button id="btn-keybinds-pause" class="btn-secondary">CONTROLS / KEYBINDS</button>
           <button id="btn-restart-day" class="btn-secondary">RESTART CURRENT DAY</button>
           <button id="btn-quit-title" class="btn-danger">QUIT TO TITLE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KEYBINDS / CONTROLS MODAL -->
+    <div id="keybinds-modal" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <span>CONTROLS &amp; KEYBINDINGS</span>
+          <button id="btn-close-keybinds" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted-note">Click any action below and press a new key to rebind. Right-Click (RMB) always works as an alternate Interact.</p>
+          <div id="keybinds-grid" class="keybinds-grid"></div>
+          <div style="display:flex;justify-content:space-between;margin-top:12px;gap:10px;">
+            <button id="btn-reset-keybinds" class="btn-secondary">RESET DEFAULTS</button>
+            <button id="btn-done-keybinds" class="btn-primary">DONE</button>
+          </div>
         </div>
       </div>
     </div>

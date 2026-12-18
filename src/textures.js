@@ -239,39 +239,92 @@ export function createTextures() {
     bmCtx.fillRect(30 + Math.random() * 68, 30 + Math.random() * 68, 4, 2);
   }
 
-  // 15. Facility bunker wall (stained concrete panels with vertical contact AO)
-  const facWallC = makeCanvas(256, 256);
+  // 15. Facility bunker wall (512x256 4-panel varied concrete slabs, conduit, vents, drips & AO)
+  const facWallC = makeCanvas(512, 256);
   const fwCtx = facWallC.getContext('2d');
-  fwCtx.fillStyle = '#3c464a';
-  fwCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 650; i++) {
-    fwCtx.fillStyle = i % 2 === 0 ? 'rgba(18, 28, 30, 0.2)' : 'rgba(120, 145, 148, 0.08)';
-    fwCtx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 6, 4 + Math.random() * 6);
+  const slabColors = ['#374145', '#3e484c', '#333c40', '#414b4f'];
+  for (let p = 0; p < 4; p++) {
+    fwCtx.fillStyle = slabColors[p];
+    fwCtx.fillRect(p * 128, 0, 128, 256);
   }
-  fwCtx.strokeStyle = 'rgba(14, 20, 22, 0.72)';
+  // Multi-scale concrete speckle & weathered blotches
+  for (let i = 0; i < 1600; i++) {
+    fwCtx.fillStyle = i % 3 === 0 ? 'rgba(16, 24, 26, 0.22)' : i % 3 === 1 ? 'rgba(128, 152, 156, 0.08)' : 'rgba(65, 58, 44, 0.09)';
+    fwCtx.fillRect(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 7, 2 + Math.random() * 7);
+  }
+  // Vertical water/drip stains from ceiling
+  for (let i = 0; i < 18; i++) {
+    const sx = 12 + Math.random() * 488;
+    const sh = 40 + Math.random() * 140;
+    const drip = fwCtx.createLinearGradient(0, 0, 0, sh);
+    drip.addColorStop(0, 'rgba(14, 20, 22, 0.45)');
+    drip.addColorStop(1, 'rgba(14, 20, 22, 0)');
+    fwCtx.fillStyle = drip;
+    fwCtx.fillRect(sx, 0, 3 + Math.random() * 5, sh);
+  }
+  // Muted industrial dado stripe along lower third
+  fwCtx.fillStyle = 'rgba(28, 38, 42, 0.65)';
+  fwCtx.fillRect(0, 174, 512, 18);
+  fwCtx.fillStyle = 'rgba(168, 130, 58, 0.28)';
+  fwCtx.fillRect(0, 172, 512, 3);
+
+  // Horizontal steel conduit pipe along upper wall
+  fwCtx.fillStyle = 'rgba(24, 30, 33, 0.85)';
+  fwCtx.fillRect(0, 34, 512, 7);
+  fwCtx.fillStyle = 'rgba(110, 130, 136, 0.35)';
+  fwCtx.fillRect(0, 35, 512, 2);
+
+  // Recessed vent grille on panel 2
+  fwCtx.fillStyle = '#181f22';
+  fwCtx.fillRect(156, 62, 64, 34);
+  fwCtx.fillStyle = '#2e383d';
+  for (let vy = 66; vy < 94; vy += 5) {
+    fwCtx.fillRect(160, vy, 56, 2);
+  }
+
+  // Hairline concrete cracks on panel 1 & 3
+  fwCtx.strokeStyle = 'rgba(14, 18, 20, 0.65)';
+  fwCtx.lineWidth = 1.5;
+  for (const [cx, cy] of [[72, 92], [316, 128]]) {
+    fwCtx.beginPath();
+    fwCtx.moveTo(cx, cy);
+    fwCtx.lineTo(cx + 12, cy + 24);
+    fwCtx.lineTo(cx + 5, cy + 48);
+    fwCtx.lineTo(cx + 18, cy + 68);
+    fwCtx.stroke();
+  }
+
+  // Subtle industrial stencil on panel 4
+  fwCtx.fillStyle = 'rgba(180, 200, 195, 0.16)';
+  fwCtx.font = 'bold 14px monospace';
+  fwCtx.fillText('SEC-51', 418, 118);
+  fwCtx.font = 'bold 11px monospace';
+  fwCtx.fillText('B-04', 426, 134);
+
+  // Panel seams + rivets
+  fwCtx.strokeStyle = 'rgba(12, 18, 20, 0.8)';
   fwCtx.lineWidth = 3;
-  for (let x = 0; x <= 256; x += 64) {
+  for (let x = 0; x <= 512; x += 128) {
     fwCtx.beginPath();
     fwCtx.moveTo(x, 0);
     fwCtx.lineTo(x, 256);
     fwCtx.stroke();
+    fwCtx.fillStyle = 'rgba(18, 24, 26, 0.75)';
+    for (let ry = 20; ry <= 236; ry += 54) {
+      fwCtx.fillRect(x + 6, ry, 3, 3);
+      if (x > 0) fwCtx.fillRect(x - 9, ry, 3, 3);
+    }
   }
-  fwCtx.strokeStyle = 'rgba(16, 22, 24, 0.55)';
-  fwCtx.lineWidth = 2;
-  fwCtx.beginPath();
-  fwCtx.moveTo(0, 128);
-  fwCtx.lineTo(256, 128);
-  fwCtx.stroke();
-  const fwTopAO = fwCtx.createLinearGradient(0, 0, 0, 56);
+  const fwTopAO = fwCtx.createLinearGradient(0, 0, 0, 54);
   fwTopAO.addColorStop(0, 'rgba(6, 12, 14, 0.72)');
   fwTopAO.addColorStop(1, 'rgba(6, 12, 14, 0)');
   fwCtx.fillStyle = fwTopAO;
-  fwCtx.fillRect(0, 0, 256, 56);
-  const fwBotAO = fwCtx.createLinearGradient(0, 184, 0, 256);
+  fwCtx.fillRect(0, 0, 512, 54);
+  const fwBotAO = fwCtx.createLinearGradient(0, 186, 0, 256);
   fwBotAO.addColorStop(0, 'rgba(6, 12, 14, 0)');
-  fwBotAO.addColorStop(1, 'rgba(6, 12, 14, 0.8)');
+  fwBotAO.addColorStop(1, 'rgba(6, 12, 14, 0.82)');
   fwCtx.fillStyle = fwBotAO;
-  fwCtx.fillRect(0, 184, 256, 72);
+  fwCtx.fillRect(0, 186, 512, 70);
 
   // 16. Facility worn industrial concrete floor
   const facFloorC = makeCanvas(256, 256);
@@ -321,7 +374,7 @@ export function createTextures() {
     bathMess: toTex(bathMessC, 1, 1),
     neonOpen: toTex(neonC, 1, 1),
     floorGrime: toTex(grimeC, 1, 1),
-    facilityWall: toTex(facWallC, 3, 1),
+    facilityWall: toTex(facWallC, 2, 1),
     facilityFloor: toTex(facFloorC, 10, 10),
   };
 }

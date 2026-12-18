@@ -912,3 +912,42 @@ button {
   display: block;
   cursor: crosshair;
 }
+
+.keybinds-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  max-height: 360px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding-right: 4px;
+}
+
+.keybind-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(16, 22, 24, 0.85);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.keybind-btn {
+  min-width: 96px;
+  padding: 4px 8px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: bold;
+  background: #141d20;
+  color: var(--amber);
+  border: 1px solid #3c4d52;
+  cursor: pointer;
+}
+
+.keybind-btn.listening {
+  background: #3d2a0f;
+  color: #fff;
+  border-color: var(--amber);
+}

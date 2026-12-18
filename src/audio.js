@@ -1,8 +1,48 @@
+const VOICE_CLIPS = {
+  cust_enter: [
+    'audio_recordings/mp3/cust_enter_01.mp3',
+    'audio_recordings/mp3/cust_enter_02.mp3',
+    'audio_recordings/mp3/cust_enter_03.mp3',
+    'audio_recordings/mp3/cust_enter_04.mp3',
+    'audio_recordings/mp3/cust_enter_05.mp3',
+    'audio_recordings/mp3/cust_enter_06.mp3',
+  ],
+  cust_counter: [
+    'audio_recordings/mp3/cust_counter_02.mp3',
+  ],
+  cust_leave: [
+    'audio_recordings/mp3/cust_leave_01.mp3',
+    'audio_recordings/mp3/cust_leave_03.mp3',
+    'audio_recordings/mp3/cust_leave_04.mp3',
+    'audio_recordings/mp3/cust_leave_05.mp3',
+    'audio_recordings/mp3/cust_leave_06.mp3',
+  ],
+  cust_fight: [
+    'audio_recordings/mp3/cust_fight_01.mp3',
+    'audio_recordings/mp3/cust_fight_02.mp3',
+    'audio_recordings/mp3/cust_fight_03.mp3',
+  ],
+  cust_panic: [
+    'audio_recordings/mp3/cust_panic_01.mp3',
+    'audio_recordings/mp3/cust_panic_02.mp3',
+    'audio_recordings/mp3/cust_panic_03.mp3',
+    'audio_recordings/mp3/cust_panic_04.mp3',
+    'audio_recordings/mp3/cust_panic_05.mp3',
+  ],
+  cleaner_phone_yes: ['audio_recordings/mp3/cleaner_phone_yes.mp3'],
+  cleaner_pickup: ['audio_recordings/mp3/cleaner_pickup.mp3'],
+  cleaner_empty: ['audio_recordings/mp3/cleaner_empty.mp3'],
+  mc_day1_peek: ['audio_recordings/mp3/mc_day1_peek.mp3'],
+  day21_officials: ['audio_recordings/mp3/day21_officials.mp3'],
+  cleaner_day25_death: ['audio_recordings/mp3/cleaner_day25_death.mp3'],
+};
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.humNode = null;
     this.humGain = null;
+    this.currentVoice = null;
   }
 
   ensure() {
@@ -183,6 +223,44 @@ class SoundEngine {
     this.noise(0.5, 0.3, 1400);
   }
 
+  monsterDeath() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Guttural descending groan/shriek
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.65);
+    filter.type = 'lowpass';
+    filter.frequency.value = 700;
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.002, now + 0.68);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.68);
+
+    // Wet collapse burst + heavy body thud
+    this.noise(0.32, 0.26, 520);
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(65, now + 0.26);
+    thud.frequency.exponentialRampToValueAtTime(28, now + 0.61);
+    thudGain.gain.setValueAtTime(0.001, now);
+    thudGain.gain.setValueAtTime(0.26, now + 0.26);
+    thudGain.gain.exponentialRampToValueAtTime(0.002, now + 0.61);
+    thud.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thud.start(now + 0.26);
+    thud.stop(now + 0.61);
+  }
+
   playerHit() {
     this.noise(0.22, 0.26, 420);
     this.tone(110, 0.18, 'sawtooth', 0.14, 0);
@@ -196,6 +274,26 @@ class SoundEngine {
   pickup() {
     this.tone(580, 0.08, 'sine', 0.08, 0);
     this.tone(760, 0.1, 'sine', 0.08, 0.07);
+  }
+
+  playVoice(category, chance = 1.0, vol = 0.85) {
+    if (chance < 1.0 && Math.random() >= chance) return false;
+    const list = VOICE_CLIPS[category];
+    if (!list || list.length === 0) return false;
+    if (this.currentVoice && !this.currentVoice.paused && !this.currentVoice.ended) {
+      if (chance < 1.0) return false; // Don't talk over an active line for random chatter
+      try { this.currentVoice.pause(); } catch {}
+    }
+    const src = list[Math.floor(Math.random() * list.length)];
+    try {
+      const a = new Audio(src);
+      a.volume = vol;
+      this.currentVoice = a;
+      a.play().catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

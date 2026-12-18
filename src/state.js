@@ -1,13 +1,78 @@
 const SAVE_KEY = 'mile51_save_v1';
 const SETTINGS_KEY = 'mile51_settings_v1';
 
+export const DEFAULT_KEYBINDS = {
+  forward: 'KeyW',
+  backward: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  sprint: 'ShiftLeft',
+  interact: 'KeyE',
+  reload: 'KeyR',
+  flashlight: 'KeyF',
+  slot1: 'Digit1',
+  slot2: 'Digit2',
+  slot3: 'Digit3',
+  slot4: 'Digit4',
+  slot5: 'Digit5',
+  visor: 'KeyV',
+  cameras: 'KeyC',
+  tacmap: 'KeyM',
+  squadFollow: 'KeyZ',
+  squadSuppress: 'KeyX',
+  squadHold: 'KeyB',
+};
+
+export const KEYBIND_LABELS = {
+  forward: 'Move Forward',
+  backward: 'Move Backward',
+  left: 'Strafe Left',
+  right: 'Strafe Right',
+  sprint: 'Sprint',
+  interact: 'Interact / Use (or RMB)',
+  reload: 'Reload Weapon',
+  flashlight: 'Toggle Flashlight',
+  slot1: 'Inventory Slot 1',
+  slot2: 'Inventory Slot 2',
+  slot3: 'Inventory Slot 3',
+  slot4: 'Inventory Slot 4',
+  slot5: 'Inventory Slot 5',
+  visor: 'Heat-Sensory Visor',
+  cameras: 'Security Cameras',
+  tacmap: 'Tactical Command Map',
+  squadFollow: 'Squad: Follow',
+  squadSuppress: 'Squad: Suppress',
+  squadHold: 'Squad: Hold',
+};
+
+export function formatKeyCode(code) {
+  if (!code) return '---';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'ShiftLeft') return 'L-SHIFT';
+  if (code === 'ShiftRight') return 'R-SHIFT';
+  if (code === 'ControlLeft') return 'L-CTRL';
+  if (code === 'ControlRight') return 'R-CTRL';
+  if (code === 'AltLeft') return 'L-ALT';
+  if (code === 'AltRight') return 'R-ALT';
+  if (code === 'Space') return 'SPACE';
+  return code.toUpperCase();
+}
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0 };
-    return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0, ...JSON.parse(raw) };
+    if (!raw) return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0, keybinds: { ...DEFAULT_KEYBINDS } };
+    const parsed = JSON.parse(raw);
+    return {
+      invertY: true,
+      brightness: 1.25,
+      mouseSensitivity: 1.0,
+      ...parsed,
+      keybinds: { ...DEFAULT_KEYBINDS, ...(parsed.keybinds || {}) },
+    };
   } catch {
-    return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0 };
+    return { invertY: true, brightness: 1.25, mouseSensitivity: 1.0, keybinds: { ...DEFAULT_KEYBINDS } };
   }
 }
 
@@ -37,6 +102,19 @@ export function setMouseSensitivity(val) {
   settings.mouseSensitivity = Math.max(0.25, Math.min(2.5, Number(val) || 1.0));
   saveSettings();
   return settings.mouseSensitivity;
+}
+
+export function setKeybind(action, code) {
+  if (!settings.keybinds) settings.keybinds = { ...DEFAULT_KEYBINDS };
+  settings.keybinds[action] = code;
+  saveSettings();
+  return code;
+}
+
+export function resetKeybinds() {
+  settings.keybinds = { ...DEFAULT_KEYBINDS };
+  saveSettings();
+  return settings.keybinds;
 }
 
 export const EMPLOYEE_ID = '5446';

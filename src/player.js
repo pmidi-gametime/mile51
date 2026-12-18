@@ -195,31 +195,41 @@ export class PlayerController {
     return { tranq, shotgun, bag, specimen, trash, flamethrower, ar, aa12 };
   }
 
+  triggerInteract() {
+    if (gameState.inVehicle) {
+      this.exitVehicle();
+    } else if (this.currentInteractTarget && this.currentInteractTarget.onInteract) {
+      this.currentInteractTarget.onInteract();
+    }
+  }
+
   bindEvents() {
+    this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('contextmenu', (e) => {
+      if (this.isLocked) e.preventDefault();
+    });
+
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.code);
       if (!this.isLocked) return;
+      const kb = settings.keybinds || {};
 
-      if (e.code === 'KeyF') {
+      if (e.code === (kb.flashlight || 'KeyF')) {
         this.setFlashlight(!this.flashlightOn);
         sound.tone(420, 0.05, 'square', 0.05);
-      } else if (e.code === 'Digit1') {
+      } else if (e.code === (kb.slot1 || 'Digit1')) {
         gameState.selectedSlot = 0;
-      } else if (e.code === 'Digit2') {
+      } else if (e.code === (kb.slot2 || 'Digit2')) {
         gameState.selectedSlot = 1;
-      } else if (e.code === 'Digit3') {
+      } else if (e.code === (kb.slot3 || 'Digit3')) {
         gameState.selectedSlot = 2;
-      } else if (e.code === 'Digit4') {
+      } else if (e.code === (kb.slot4 || 'Digit4')) {
         gameState.selectedSlot = 3;
-      } else if (e.code === 'Digit5') {
+      } else if (e.code === (kb.slot5 || 'Digit5')) {
         gameState.selectedSlot = 4;
-      } else if (e.code === 'KeyE') {
-        if (gameState.inVehicle) {
-          this.exitVehicle();
-        } else if (this.currentInteractTarget && this.currentInteractTarget.onInteract) {
-          this.currentInteractTarget.onInteract();
-        }
-      } else if (e.code === 'KeyR') {
+      } else if (e.code === (kb.interact || 'KeyE')) {
+        this.triggerInteract();
+      } else if (e.code === (kb.reload || 'KeyR')) {
         this.reloadEquipped();
       }
     });
@@ -237,7 +247,13 @@ export class PlayerController {
     });
 
     window.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.isLocked) return;
+      if (!this.isLocked) return;
+      if (e.button === 2) {
+        e.preventDefault();
+        this.triggerInteract();
+        return;
+      }
+      if (e.button !== 0) return;
       if (this.currentInteractTarget && this.currentInteractTarget.id && this.currentInteractTarget.id.startsWith('scan_item_')) {
         this.currentInteractTarget.onInteract();
         return;
@@ -350,7 +366,7 @@ export class PlayerController {
 
   isPositionClear(x, z) {
     const r = this.radius;
-    if (x < -190 || x > 210 || z < -70 || z > 75) return false;
+    if (x < -210 || x > 210 || z < -80 || z > 75) return false;
     for (const c of this.world.colliders) {
       if (c.disabled) continue;
       const closestX = Math.max(c.minX, Math.min(x, c.maxX));
@@ -541,12 +557,13 @@ export class PlayerController {
       }
     }
 
+    const kb = settings.keybinds || {};
     if (gameState.inVehicle) {
       const civic = this.world.meshes.civic;
       const hasFuel = gameState.hasReplacementCar || gameState.civicFuel > 0;
-      if (this.keys.has('KeyW') && hasFuel) {
+      if (this.keys.has(kb.forward || 'KeyW') && hasFuel) {
         this.vehicleSpeed = Math.min(18, (this.vehicleSpeed || 0) + 16 * dt);
-      } else if (this.keys.has('KeyS') && hasFuel) {
+      } else if (this.keys.has(kb.backward || 'KeyS') && hasFuel) {
         this.vehicleSpeed = Math.max(-7, (this.vehicleSpeed || 0) - 14 * dt);
       } else {
         this.vehicleSpeed = (this.vehicleSpeed || 0) * Math.max(0, 1 - 3.5 * dt);
@@ -554,8 +571,8 @@ export class PlayerController {
 
       if (Math.abs(this.vehicleSpeed) > 0.3) {
         const turnDir = this.vehicleSpeed >= 0 ? 1 : -1;
-        if (this.keys.has('KeyA')) civic.rotation.y += 1.8 * dt * turnDir;
-        if (this.keys.has('KeyD')) civic.rotation.y -= 1.8 * dt * turnDir;
+        if (this.keys.has(kb.left || 'KeyA')) civic.rotation.y += 1.8 * dt * turnDir;
+        if (this.keys.has(kb.right || 'KeyD')) civic.rotation.y -= 1.8 * dt * turnDir;
         if (!gameState.hasReplacementCar) {
           gameState.civicFuel = Math.max(0, gameState.civicFuel - Math.abs(this.vehicleSpeed) * 0.22 * dt);
         }
@@ -585,15 +602,16 @@ export class PlayerController {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
     const move = new THREE.Vector3();
-    if (this.keys.has('KeyW')) move.add(forward);
-    if (this.keys.has('KeyS')) move.sub(forward);
-    if (this.keys.has('KeyD')) move.add(right);
-    if (this.keys.has('KeyA')) move.sub(right);
+    if (this.keys.has(kb.forward || 'KeyW')) move.add(forward);
+    if (this.keys.has(kb.backward || 'KeyS')) move.sub(forward);
+    if (this.keys.has(kb.right || 'KeyD')) move.add(right);
+    if (this.keys.has(kb.left || 'KeyA')) move.sub(right);
 
     const moving = move.lengthSq() > 0;
     if (moving) move.normalize();
 
-    const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && moving && this.stamina > 5;
+    const sprintKey = kb.sprint || 'ShiftLeft';
+    const wantSprint = (this.keys.has(sprintKey) || (sprintKey === 'ShiftLeft' && this.keys.has('ShiftRight'))) && moving && this.stamina > 5;
     if (wantSprint) {
       this.stamina = Math.max(0, this.stamina - dt * 28);
     } else {

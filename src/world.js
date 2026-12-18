@@ -536,6 +536,14 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
     scene.add(g);
   }
 
+  let teleportFlickerTimer = 0;
+  let teleportFlickerStep = 0;
+
+  function triggerTeleportFlicker(duration = 1.15) {
+    teleportFlickerTimer = Math.max(teleportFlickerTimer, duration);
+    teleportFlickerStep = 0;
+  }
+
   function updateEffects(dt) {
     for (let i = dustParticles.length - 1; i >= 0; i--) {
       const dp = dustParticles[i];
@@ -566,7 +574,23 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
         if (r.position.y < 0.1) r.position.y = 8 + Math.random() * 2;
       }
     }
-    if (storePowerOn) {
+    if (teleportFlickerTimer > 0) {
+      teleportFlickerTimer -= dt;
+      teleportFlickerStep -= dt;
+      if (teleportFlickerStep <= 0) {
+        teleportFlickerStep = 0.04 + Math.random() * 0.07;
+        const surge = Math.random() < 0.42;
+        storeLight1.intensity = surge ? 1.8 + Math.random() * 0.7 : 0.02;
+        storeLight2.intensity = surge ? 1.6 + Math.random() * 0.7 : 0.02;
+        ambient.intensity = surge ? 0.52 : 0.08;
+        autopsyLight.intensity = surge ? 1.4 : 0.02;
+        bathLight.intensity = surge ? 1.0 : 0.02;
+        for (const tm of tubeMats) tm.emissiveIntensity = surge ? 1.5 : 0.04;
+      }
+      if (teleportFlickerTimer <= 0) {
+        setStorePower(storePowerOn);
+      }
+    } else if (storePowerOn) {
       if (flickerRemaining > 0) {
         flickerRemaining -= dt;
         flickerStepTimer -= dt;
@@ -881,6 +905,7 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
     registerInteractable,
     triggerVentDust,
     setStorePower,
+    triggerTeleportFlicker,
     setRain,
     setRestockSpot,
     openFreezerDoor,

@@ -3,7 +3,7 @@ import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
 import { loadSpriteTexture, createCommandoSpriteTexture } from './textures.js?v=12';
-import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES } from './facility.js?v=2';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -531,6 +531,7 @@ export class EntityManager {
 
   sendCustomerOut(cust) {
     cust.state = 'leaving';
+    sound.playVoice('cust_leave', 1 / 3);
     cust.waypoints = [
       new THREE.Vector3(2.5, 0, 5.0),
       new THREE.Vector3(2.5, 0, 13.0),
@@ -703,6 +704,8 @@ export class EntityManager {
       animTime: 0,
       aiPhase: isMinotaur ? 'patrol' : 'stalk',
       aiTimer: 1.6 + Math.random() * 1.2,
+      teleportCooldown: 0,
+      stalkPortals: opts.stalkPortals || 0,
       targetType: 'player',
       lastPos: group.position.clone(),
       stuckTimer: 0,
@@ -804,6 +807,69 @@ export class EntityManager {
     boss.group.position.set(x, 0, z);
     this.scene.add(boss.group);
     return boss;
+  }
+
+  teleportMonsterAway(e, vanishDuration = null) {
+    if (!e || e.state === 'downed' || e.state === 'bagged') return;
+    if (this.onMonsterTeleport) this.onMonsterTeleport();
+    sound.glitchBurst();
+    if (vanishDuration !== null || Math.random() < 0.55) {
+      e.aiPhase = 'vanished';
+      e.mesh.visible = false;
+      e.hidingRoomId = null;
+      e.aiTimer = vanishDuration !== null ? vanishDuration : (1.5 + Math.random() * 1.4);
+      return;
+    }
+    if (gameState.day >= 16 && gameState.day <= 21) {
+      if (Math.random() < 0.45 && FACILITY_SIDE_ROOMS.length > 0) {
+        const sr = FACILITY_SIDE_ROOMS[Math.floor(Math.random() * FACILITY_SIDE_ROOMS.length)];
+        e.mesh.position.set(FACILITY_OFFSET_X + sr.lx, 0, FACILITY_OFFSET_Z + sr.lz);
+        e.hideTarget = e.mesh.position.clone();
+        e.hidingRoomId = sr.id;
+        e.aiPhase = 'hide';
+        e.aiTimer = 8.0;
+        return;
+      }
+      const zPick = FACILITY_ZONES[Math.floor(Math.random() * FACILITY_ZONES.length)];
+      e.mesh.position.set(FACILITY_OFFSET_X + zPick.lx + (Math.random() - 0.5) * 4, 0, FACILITY_OFFSET_Z + zPick.lz + (Math.random() - 0.5) * 4);
+      e.hideTarget = e.mesh.position.clone();
+    } else {
+      const pick = AMBUSH_SPOTS[Math.floor(Math.random() * AMBUSH_SPOTS.length)];
+      e.mesh.position.set(pick.x, 0, pick.z);
+      e.hideTarget = pick.clone();
+    }
+    e.hidingRoomId = null;
+    e.aiPhase = 'hide';
+    e.aiTimer = 2.0 + Math.random() * 1.2;
+  }
+
+  triggerRoomJumpScare(roomId) {
+    const sr = FACILITY_SIDE_ROOMS.find((r) => r.id === roomId);
+    if (!sr) return false;
+    let triggered = false;
+    for (const e of this.entities) {
+      if (e.kind !== 'mutant' || (e.state !== 'active' && e.state !== 'staggered')) continue;
+      const lx = e.mesh.position.x - FACILITY_OFFSET_X;
+      const lz = e.mesh.position.z - FACILITY_OFFSET_Z;
+      const inBounds = lx >= sr.minX && lx <= sr.maxX && lz >= sr.minZ && lz <= sr.maxZ;
+      if (e.hidingRoomId === roomId || inBounds) {
+        e.hidingRoomId = null;
+        e.mesh.visible = true;
+        e.mesh.position.set(FACILITY_OFFSET_X + sr.doorLx, 0, FACILITY_OFFSET_Z + sr.doorLz);
+        e.mesh.scale.set(1.25, 1.25, 1);
+        e.aiPhase = 'stutter_charge';
+        e.aiTimer = 1.2;
+        e.targetType = 'player';
+        e.attackCooldown = 0.25;
+        triggered = true;
+      }
+    }
+    if (triggered) {
+      sound.monsterArrival();
+      sound.monsterScreech();
+      this.onDamageFlash();
+    }
+    return triggered;
   }
 
   setCleanerMorphFrame(cleanerEnt, useBoss, tintHex = 0xffffff) {
@@ -942,6 +1008,12 @@ export class EntityManager {
       hitEnt.hitFlashTimer = 0.14;
 
       const facScale = (gameState.day >= 16 && gameState.day <= 21) ? 0.45 : 1.0;
+      const maybeHitTeleport = () => {
+        if (hitEnt.state === 'active' && (hitEnt.teleportCooldown || 0) <= 0 && Math.random() < 0.65) {
+          hitEnt.teleportCooldown = 2.2;
+          this.teleportMonsterAway(hitEnt);
+        }
+      };
       if (gameState.day >= 16 && gameState.day <= 21 && hitEnt.aiPhase !== 'retreat' && Math.random() < 0.35) {
         hitEnt.aiPhase = 'retreat';
         hitEnt.aiTimer = 3.5 + Math.random() * 1.5;
@@ -953,6 +1025,7 @@ export class EntityManager {
         if (weaponItem.id === 'flamethrower') {
           hitEnt.shotgunHits += 1 * facScale;
           if (hitEnt.shotgunHits >= 4) this.downMutant(hitEnt, false);
+          else maybeHitTeleport();
         } else {
           hitEnt.state = 'staggered';
           hitEnt.staggerTimer = 0.9;
@@ -973,6 +1046,7 @@ export class EntityManager {
             this.downMutant(hitEnt, false);
           } else {
             this.onSubtitle(`Boss wounded (${Math.floor(hitEnt.shotgunHits)}/12)! Keep firing!`);
+            maybeHitTeleport();
           }
         }
         return;
@@ -999,6 +1073,7 @@ export class EntityManager {
             this.downMutant(hitEnt, true);
           } else {
             this.onSubtitle(`Tranq dart landed (${Math.floor(hitEnt.tranqHits)}/4)!`);
+            maybeHitTeleport();
           }
         }
       } else if (weaponItem.id === 'shotgun' || weaponItem.id === 'aa12') {
@@ -1006,18 +1081,24 @@ export class EntityManager {
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
+        } else {
+          maybeHitTeleport();
         }
       } else if (weaponItem.id === 'ar') {
         hitEnt.shotgunHits += 0.5 * facScale;
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
+        } else {
+          maybeHitTeleport();
         }
       } else if (weaponItem.id === 'flamethrower') {
         hitEnt.shotgunHits += 0.7 * facScale;
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 4 : 2;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
+        } else {
+          maybeHitTeleport();
         }
       }
     }
@@ -1053,7 +1134,7 @@ export class EntityManager {
 
     ent.interactable.enabled = true;
     ent.interactable.label = `[E] Bag ${alive ? 'Live' : 'Dead'} ${ent.variant} Specimen`;
-    sound.pickup();
+    sound.monsterDeath();
     if (ent.onDowned) ent.onDowned(ent);
   }
 
@@ -1078,10 +1159,12 @@ export class EntityManager {
             c.state = 'fighting';
             c.fireCooldown = 0.45;
             c.mesh.position.y = 0;
+            sound.playVoice('cust_fight', 1 / 3);
             this.onSubtitle('Armed customer draws a firearm and opens fire on the monster!');
           } else if (activeMonsterInside || c.mesh.position.z < 5.8) {
             c.state = 'panicking';
             c.panicFreeze = 0.65;
+            sound.playVoice('cust_panic', 1 / 3);
             c.waypoints = [
               new THREE.Vector3(1.3, 0, 4.4),
               new THREE.Vector3(2.5, 0, 5.2),
@@ -1170,6 +1253,7 @@ export class EntityManager {
             e.mesh.position.y = 0;
             if (!e.isBillboard) e.mesh.lookAt(-0.8, 0, 4.6);
             sound.serviceBell();
+            sound.playVoice('cust_counter', 1 / 3);
             if (e.onAtCounter) e.onAtCounter(e);
           });
         } else if (e.state === 'waiting') {
@@ -1443,6 +1527,7 @@ export class EntityManager {
         if (e.state === 'active') {
           if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
           if (e.attackAnimTimer > 0) e.attackAnimTimer -= dt;
+          if (e.teleportCooldown > 0) e.teleportCooldown -= dt;
           if (e.standPlane) {
             if (e.hitFlashTimer > 0) {
               e.standPlane.material.color.setHex(0xff4444);
@@ -1567,8 +1652,25 @@ export class EntityManager {
               }
               e.mesh.visible = true;
               sound.monsterArrival();
-              e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
-              e.aiTimer = 0.35 + Math.random() * 0.28;
+              if (this.onMonsterTeleport) this.onMonsterTeleport();
+              if (e.stalkPortals > 0) {
+                e.stalkPortals -= 1;
+                e.aiPhase = 'pause';
+                e.aiTimer = 1.05;
+                e.nextVanishAfterPause = true;
+                sound.monsterScreech();
+              } else {
+                e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
+                e.aiTimer = 0.35 + Math.random() * 0.28;
+              }
+            } else if (e.nextVanishAfterPause) {
+              e.nextVanishAfterPause = false;
+              e.aiPhase = 'vanished';
+              e.aiTimer = 1.4 + Math.random() * 1.1;
+              e.mesh.visible = false;
+              sound.glitchBurst();
+              if (this.onMonsterTeleport) this.onMonsterTeleport();
+              continue;
             } else {
               const r = Math.random();
               const inMaze = playerPos.x > 60;
@@ -1585,22 +1687,33 @@ export class EntityManager {
                 const nz = Math.max(minZ, Math.min(maxZ, e.mesh.position.z + perp.z * side * blinkDist + (Math.random() - 0.5) * 1.6));
                 e.mesh.position.set(nx, 0, nz);
                 sound.glitchBurst();
+                if (this.onMonsterTeleport) this.onMonsterTeleport();
                 e.aiPhase = Math.random() < 0.55 ? 'stutter_charge' : 'burst';
                 e.aiTimer = 0.30 + Math.random() * 0.28;
               } else if (!inMaze && dist > 3.2 && r < 0.42) {
                 e.aiPhase = 'vanished';
-                e.aiTimer = 0.55 + Math.random() * 0.45;
+                e.aiTimer = 0.85 + Math.random() * 0.75;
                 e.mesh.visible = false;
                 sound.glitchBurst();
+                if (this.onMonsterTeleport) this.onMonsterTeleport();
                 continue;
               } else if (!inMaze && dist > 2.4 && r < 0.62) {
-                // Hide in a distant room or store corner instead of always charging straight in
+                // Hide in a distant room, warehouse side room, or store corner instead of always charging straight in
                 e.aiPhase = 'hide';
                 e.aiTimer = 2.8 + Math.random() * 2.0;
+                e.hidingRoomId = null;
                 if (playerPos.x < -60) {
-                  const farZones = FACILITY_ZONES.filter((z) => Math.hypot(FACILITY_OFFSET_X + z.lx - playerPos.x, FACILITY_OFFSET_Z + z.lz - playerPos.z) > 10);
-                  const zPick = (farZones.length > 0 ? farZones : FACILITY_ZONES)[Math.floor(Math.random() * (farZones.length || FACILITY_ZONES.length))];
-                  e.hideTarget = new THREE.Vector3(FACILITY_OFFSET_X + zPick.lx + (Math.random() - 0.5) * 4, 0, FACILITY_OFFSET_Z + zPick.lz + (Math.random() - 0.5) * 4);
+                  if (Math.random() < 0.4 && FACILITY_SIDE_ROOMS.length > 0) {
+                    const sr = FACILITY_SIDE_ROOMS[Math.floor(Math.random() * FACILITY_SIDE_ROOMS.length)];
+                    e.mesh.position.set(FACILITY_OFFSET_X + sr.lx, 0, FACILITY_OFFSET_Z + sr.lz);
+                    e.hideTarget = e.mesh.position.clone();
+                    e.hidingRoomId = sr.id;
+                    e.aiTimer = 7.5;
+                  } else {
+                    const farZones = FACILITY_ZONES.filter((z) => Math.hypot(FACILITY_OFFSET_X + z.lx - playerPos.x, FACILITY_OFFSET_Z + z.lz - playerPos.z) > 10);
+                    const zPick = (farZones.length > 0 ? farZones : FACILITY_ZONES)[Math.floor(Math.random() * (farZones.length || FACILITY_ZONES.length))];
+                    e.hideTarget = new THREE.Vector3(FACILITY_OFFSET_X + zPick.lx + (Math.random() - 0.5) * 4, 0, FACILITY_OFFSET_Z + zPick.lz + (Math.random() - 0.5) * 4);
+                  }
                 } else {
                   const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
                   const sorted = [...AMBUSH_SPOTS].sort((a, b) => b.distanceTo(flatP) - a.distanceTo(flatP));
@@ -1760,6 +1873,9 @@ export class EntityManager {
       if (e.mesh.visible && curX >= 1.0 && curX <= 4.0) {
         if ((prevZ > 6.0 && curZ <= 6.0) || (prevZ <= 6.0 && curZ > 6.0)) {
           sound.doorChime();
+          if (e.kind === 'customer' && prevZ > 6.0 && curZ <= 6.0) {
+            sound.playVoice('cust_enter', 1 / 3);
+          }
         }
       }
       e.prevZ = curZ;

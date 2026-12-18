@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { createCounterItem } from './props.js';
 import { addCash, createWeaponItem, gameState, giveItemToFreeSlot } from './state.js';
-import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js?v=2';
 
 export class DayDirector {
   constructor(world, entities, chores, onSubtitle, onDialogue = null, onCleanerCutscene = null) {
@@ -21,6 +21,7 @@ export class DayDirector {
     this.customerTimer = 14;
     this.day1CustomersSpawned = 0;
     this.shiftDoneNotified = false;
+    this.shiftDoneDelay = 0;
     this.choreHistory = [];
     this.usedChoreTypesToday = new Set(['restock']);
     this.choreSeq = 1;
@@ -145,6 +146,7 @@ export class DayDirector {
     this.day1PeekTimer = 18 + Math.random() * 18;
     this.day1PeekDone = false;
     this.shiftDoneNotified = false;
+    this.shiftDoneDelay = 0;
     this.choreHistory = ['restock'];
     this.usedChoreTypesToday = new Set(day === 10 ? ['restock', 'trash'] : ['restock']);
     this.choreSeq = 1;
@@ -642,26 +644,29 @@ export class DayDirector {
             this.onAnyMutantDowned();
             if (!this.flags.has('d12_gift')) {
               this.flags.add('d12_gift');
-              this.showBriefing(
-                'THE OFFICIAL / CLEANER',
-                'CHOOSE YOUR SURVEILLANCE UPGRADE',
-                `<p>"Tomorrow gets ugly. Pick one free surveillance upgrade from my stash—you can buy the other in the Armory later:"</p>
-                <ul>
-                  <li><b>Security Camera System [C]:</b> Check live feeds of every room &amp; ceiling vent.</li>
-                  <li><b>Heat-Sensory Visor [V]:</b> See thermal signatures straight through walls &amp; vents.</li>
-                </ul>`,
-                () => {
-                  gameState.hasHeatVisor = true;
-                  this.onSubtitle('Equipped Heat-Sensory Visor! Press [V] to toggle.');
-                },
-                {
-                  label: 'CHOOSE CAMERAS [C]',
-                  onClick: () => {
-                    gameState.hasCameras = true;
-                    this.onSubtitle('Installed Security Camera System! Press [C] to open feeds.');
+              setTimeout(() => {
+                if (gameState.day !== 12) return;
+                this.showBriefing(
+                  'THE OFFICIAL / CLEANER',
+                  'CHOOSE YOUR SURVEILLANCE UPGRADE',
+                  `<p>"Tomorrow gets ugly. Pick one free surveillance upgrade from my stash—you can buy the other in the Armory later:"</p>
+                  <ul>
+                    <li><b>Security Camera System [C]:</b> Check live feeds of every room &amp; ceiling vent.</li>
+                    <li><b>Heat-Sensory Visor [V]:</b> See thermal signatures straight through walls &amp; vents.</li>
+                  </ul>`,
+                  () => {
+                    gameState.hasHeatVisor = true;
+                    this.onSubtitle('Equipped Heat-Sensory Visor! Press [V] to toggle.');
                   },
-                }
-              );
+                  {
+                    label: 'CHOOSE CAMERAS [C]',
+                    onClick: () => {
+                      gameState.hasCameras = true;
+                      this.onSubtitle('Installed Security Camera System! Press [C] to open feeds.');
+                    },
+                  }
+                );
+              }, 5000);
             }
           },
         });
@@ -692,21 +697,33 @@ export class DayDirector {
           cleaner.mesh.visible = false;
           cleaner.state = 'gone';
         }
-        this.entities.spawnMutant({
+        const boss = this.entities.spawnMutant({
           variant: 'Boss',
           entryType: 'direct',
           x: 1.2,
           z: 2.2,
+          stalkPortals: 3,
           onDowned: () => {
-            this.chores.completeChore('d15_boss');
-            this.showBriefing(
-              'THE CLEANER\'S DYING WORDS',
-              'TAKE MY JOB AT THE FACILITY',
-              `<p>The 10-foot anomaly collapses. From the bloodied floor, the dying Cleaner gasps: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
-              <p>Two black-suit agents pull up in a luxury limo and escort you through a dozen electric fences into <b>Act III</b>.</p>`
-            );
+            this.onSubtitle('The 10-foot anomaly crashes to the floor...');
+            setTimeout(() => {
+              if (gameState.day !== 15) return;
+              this.chores.completeChore('d15_boss');
+              this.showBriefing(
+                'THE CLEANER\'S DYING WORDS',
+                'TAKE MY JOB AT THE FACILITY',
+                `<p>The 10-foot anomaly collapses. From the bloodied floor, the dying Cleaner gasps: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
+                <p>Two black-suit agents pull up in a luxury limo and escort you through a dozen electric fences into <b>Act III</b>.</p>`
+              );
+            }, 5000);
           },
         });
+        if (boss) {
+          boss.aiPhase = 'vanished';
+          boss.mesh.visible = false;
+          boss.aiTimer = 3.0;
+          if (this.entities.onMonsterTeleport) this.entities.onMonsterTeleport();
+          this.onSubtitle('It vanished into the dark... watch the corners and listen to the lights!');
+        }
       };
       if (this.onDay15Morph && cleaner) {
         this.onDay15Morph(cleaner, spawnTransformedBoss);
@@ -798,17 +815,22 @@ export class DayDirector {
         x: -155,
         z: -3,
         onDowned: () => {
-          this.chores.completeChore('d19_unmask');
-          this.showBriefing(
-            'PROJECT MINOTAUR',
-            'THE TRUTH',
-            `<p>Looking at its torn face, you recognize a former facility Cleaner—forcibly mutated to test how much a human body can withstand.</p>`
-          );
+          this.onSubtitle('The containment anomaly collapses...');
+          setTimeout(() => {
+            if (gameState.day !== 19) return;
+            this.chores.completeChore('d19_unmask');
+            this.showBriefing(
+              'PROJECT MINOTAUR',
+              'THE TRUTH',
+              `<p>Looking at its torn face, you recognize a former facility Cleaner—forcibly mutated to test how much a human body can withstand.</p>`
+            );
+          }, 5000);
         },
       });
     } else if (d === 20) {
       this.onSubtitle('Access the Project Minotaur Terminal [E] in East Wing Lab and trip the Containment Override Panel [E]!');
     } else if (d === 21) {
+      sound.playVoice('day21_officials', 1.0);
       this.entities.spawnSquad(4, -140, 3.2);
       const wavePlan = [
         { variant: 'Standard', zoneId: 'parking', label: 'AMBUSH 1/4: Anomaly closing in from PARKING LOT!' },
@@ -1187,6 +1209,7 @@ export class DayDirector {
     }
     gameState.cleanerCallsUsedToday += 1;
     sound.phoneRing();
+    setTimeout(() => sound.playVoice('cleaner_phone_yes', 1.0), 450);
     this.onSubtitle('Phone: *One ring* — "Yes?" *Click.* (Official arriving in ~15 seconds)');
     this.waitingCleanerPickup = true;
     this.pickupTimer = 15;
@@ -1242,9 +1265,11 @@ export class DayDirector {
       this.chores.completeChore('call_cleaner');
       if (count > 0) {
         if (cleaner.carriedBag) cleaner.carriedBag.visible = true;
+        sound.playVoice('cleaner_pickup', 1.0);
         this.onSubtitle(`Official: "Got ${count} specimen(s). I'll drop $${total.toLocaleString()} on your counter on my way out."`);
         setTimeout(() => this.entities.sendCleanerOut(cleaner, () => this.dropCashOnCounter(total, `Cleaner Specimen Pickup (${count})`)), 1800);
       } else {
+        sound.playVoice('cleaner_empty', 1.0);
         this.onSubtitle('Official: "Freezer is empty? Don\'t waste my call."');
         setTimeout(() => this.entities.sendCleanerOut(cleaner), 1800);
       }
@@ -1349,15 +1374,20 @@ export class DayDirector {
       (e) => e.kind === 'cleaner' && e.state !== 'gone' && e.mesh.visible
     );
 
-    // Big popup when all shift chores, threats, customers, AND Cleaner are clear
+    // Big popup when all shift chores, threats, customers, AND Cleaner are clear (delayed 5s after combat)
     if (readyToEndDay && !hasCustomersInStore && !cleanerInBuilding && !this.shiftDoneNotified) {
-      this.shiftDoneNotified = true;
-      this.showBriefing(
-        'SHIFT COMPLETE',
-        'WORK SHIFT DONE — YOU CAN CLOCK OUT',
-        `<p>All tasks for <b>Day ${gameState.day}</b> are complete and the store is clear!</p>
-        <p>Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>${gameState.employeeId}</b>) to <b>Clock Out</b> and wrap up the night.</p>`
-      );
+      this.shiftDoneDelay += dt;
+      if (this.shiftDoneDelay >= 5.0) {
+        this.shiftDoneNotified = true;
+        this.showBriefing(
+          'SHIFT COMPLETE',
+          'WORK SHIFT DONE — YOU CAN CLOCK OUT',
+          `<p>All tasks for <b>Day ${gameState.day}</b> are complete and the store is clear!</p>
+          <p>Walk behind the counter to the <b>Wall Phone [E]</b> and enter your Employee ID (<b>${gameState.employeeId}</b>) to <b>Clock Out</b> and wrap up the night.</p>`
+        );
+      }
+    } else {
+      this.shiftDoneDelay = 0;
     }
 
     // Day 9 escape check
