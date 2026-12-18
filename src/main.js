@@ -1818,6 +1818,10 @@ function animate(now) {
         world.meshes.registerBeacon.rotation.y += dt * 2.5;
       }
     }
+    if (world.meshes.cashBeacon && world.meshes.cashBeacon.visible) {
+      world.meshes.cashBeacon.position.y = 1.55 + Math.sin(now * 0.006) * 0.09;
+      world.meshes.cashBeacon.rotation.y += dt * 2.5;
+    }
     const waitBadge = document.getElementById('customer-waiting-badge');
     if (waitBadge) waitBadge.classList.toggle('hidden', !waitingCustomer);
 

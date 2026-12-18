@@ -20,10 +20,10 @@ const SPRITE_TEXTURES = {
   customerTrucker: loadSpriteTexture('assets/sprites/customer_trucker.png'),
   customerBalding: loadSpriteTexture('assets/sprites/customer_balding.png'),
   customerJacket: loadSpriteTexture('assets/sprites/customer_jacket.png'),
-  customerTruckerBack: loadSpriteTexture('assets/sprites/customer_trucker.png', { backView: true }),
-  customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png', { backView: true }),
-  customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png', { backView: true }),
-  cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png', { backView: true }),
+  customerTruckerBack: loadSpriteTexture('assets/sprites/customer_trucker.png'),
+  customerBaldingBack: loadSpriteTexture('assets/sprites/customer_balding.png'),
+  customerJacketBack: loadSpriteTexture('assets/sprites/customer_jacket.png'),
+  cleanerBack: loadSpriteTexture('assets/sprites/cleaner.png'),
   commando: createCommandoSpriteTexture(false),
   commandoBack: createCommandoSpriteTexture(true),
 };
@@ -388,6 +388,7 @@ export class EntityManager {
 
   sendCleanerOut(cleaner, onCounterDrop = null, viaFreezerFirst = false) {
     cleaner.state = 'leaving';
+    cleaner.pendingCashDrop = onCounterDrop;
     if (viaFreezerFirst) {
       cleaner.waypoints = [
         new THREE.Vector3(-3.2, 0, -3.5),
@@ -400,7 +401,17 @@ export class EntityManager {
       cleaner.waypoints = [
         new THREE.Vector3(-3.2, 0, -3.5),
         new THREE.Vector3(0.8, 0, -3.5),
-        { pos: new THREE.Vector3(0.65, 0, 3.6), pause: 0, onReach: () => onCounterDrop() },
+        {
+          pos: new THREE.Vector3(0.65, 0, 1.65),
+          pause: 0.35,
+          onReach: () => {
+            if (cleaner.pendingCashDrop) {
+              const fn = cleaner.pendingCashDrop;
+              cleaner.pendingCashDrop = null;
+              fn();
+            }
+          },
+        },
         new THREE.Vector3(2.5, 0, 4.8),
         new THREE.Vector3(2.5, 0, 13.5),
       ];
@@ -1204,6 +1215,11 @@ export class EntityManager {
           });
         } else if (e.state === 'leaving') {
           this.stepAlongWaypoints(e, 2.7, dt, () => {
+            if (e.pendingCashDrop) {
+              const fn = e.pendingCashDrop;
+              e.pendingCashDrop = null;
+              fn();
+            }
             e.mesh.visible = false;
             e.state = 'gone';
           });

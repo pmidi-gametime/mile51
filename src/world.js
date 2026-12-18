@@ -206,11 +206,21 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
   registerBeacon.visible = false;
   scene.add(registerBeacon);
 
-  // Cleaner Cash Stack on counter (visible when Cleaner drops payment)
+  // Cleaner Cash Drop Tray & Cash Stack on north half of counter (separate from south checkout belt)
+  const cashTray = addBox(0.55, 0.02, 0.45, -0.8, 1.01, 1.65, new THREE.MeshStandardMaterial({ color: 0x1b3022, roughness: 0.7, metalness: 0.25 }), false, 'cash_tray');
+  cashTray.userData.isTray = true;
   const cashStackMesh = createCashStack();
-  cashStackMesh.position.set(-0.8, 1.0, 3.6);
+  cashStackMesh.position.set(-0.8, 1.01, 1.65);
   cashStackMesh.visible = false;
   scene.add(cashStackMesh);
+
+  const cashBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.14, 0),
+    new THREE.MeshBasicMaterial({ color: 0x55e07a })
+  );
+  cashBeacon.position.set(-0.8, 1.55, 1.65);
+  cashBeacon.visible = false;
+  scene.add(cashBeacon);
 
   // Specimen Bags (under counter, cashier side -X)
   const bagStackMesh = createBagDispenser();
@@ -916,6 +926,7 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
       register: registerMesh,
       registerBeacon,
       cashStack: cashStackMesh,
+      cashBeacon,
       phone: phoneMesh,
       gunRack: gunRackMesh,
       bagStack: bagStackMesh,

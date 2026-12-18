@@ -26,6 +26,7 @@ export class DayDirector {
     this.usedChoreTypesToday = new Set(['restock']);
     this.choreSeq = 1;
     this.counterItems = [];
+    this.activeCheckoutCustomer = null;
     this.day1PeekTimer = 22;
     this.day1PeekDone = false;
     this.onDay1Peek = null;
@@ -56,14 +57,19 @@ export class DayDirector {
     }
   }
 
-  dropCashOnCounter(amount, reason = 'Cleaner Payment') {
+  dropCashOnCounter(amount, reason = 'Cleaner Payment', playPickupVoice = false) {
     if (amount <= 0) return;
     this.counterCash += amount;
     this.counterCashLabel = reason;
     if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = true;
+    if (this.world.meshes.cashBeacon) this.world.meshes.cashBeacon.visible = true;
     const cashInt = this.world.interactables.find((i) => i.id === 'cash_stack');
-    if (cashInt) cashInt.label = `[E] Collect $${this.counterCash.toLocaleString()} Cash`;
+    if (cashInt) {
+      cashInt.enabled = true;
+      cashInt.label = `[Click / E] Collect $${this.counterCash.toLocaleString()} Cash`;
+    }
     sound.pickup();
+    if (playPickupVoice) sound.playVoice('cleaner_pickup', 1.0);
     this.onSubtitle(`Cleaner left $${this.counterCash.toLocaleString()} on the counter! Grab it [E].`);
   }
 
@@ -74,6 +80,7 @@ export class DayDirector {
     this.counterCash = 0;
     this.counterCashLabel = '';
     if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = false;
+    if (this.world.meshes.cashBeacon) this.world.meshes.cashBeacon.visible = false;
     sound.registerBeep();
     this.onSubtitle(`Collected $${amt.toLocaleString()} from the counter.`);
   }
@@ -85,6 +92,7 @@ export class DayDirector {
       }
     }
     this.counterItems = [];
+    this.activeCheckoutCustomer = null;
   }
 
   getCounterItemInteractables() {
@@ -92,7 +100,16 @@ export class DayDirector {
   }
 
   spawnCustomerCounterItems(cust) {
+    if (
+      this.activeCheckoutCustomer &&
+      this.activeCheckoutCustomer !== cust &&
+      this.activeCheckoutCustomer.state === 'waiting' &&
+      this.counterItems.length > 0
+    ) {
+      return;
+    }
     this.clearCounterItems();
+    this.activeCheckoutCustomer = cust || null;
     const kinds = (cust && cust.basketItems && cust.basketItems.length > 0)
       ? cust.basketItems
       : ['soda', 'chips'];
@@ -158,6 +175,7 @@ export class DayDirector {
     this.bathroomUses = 0;
     this.trashUses = 0;
     if (this.world.meshes.cashStack) this.world.meshes.cashStack.visible = false;
+    if (this.world.meshes.cashBeacon) this.world.meshes.cashBeacon.visible = false;
     gameState.clockedIn = false;
     gameState.cleanerCallsUsedToday = 0;
     gameState.dayLedger = [];
@@ -1150,12 +1168,22 @@ export class DayDirector {
   }
 
   onCustomerKilled(cust = null) {
-    this.clearCounterItems();
+    if (!cust || cust === this.activeCheckoutCustomer) {
+      this.clearCounterItems();
+      const nextCust = this.entities.entities.find(
+        (e) => e.kind === 'customer' && e.state === 'waiting' && e !== cust
+      );
+      if (nextCust) {
+        this.spawnCustomerCounterItems(nextCust);
+      }
+    }
     this.spawnBloodAt(cust ? cust.mesh.position : null);
   }
 
   onRegisterInteract() {
-    const waitingCust = this.entities.entities.find((e) => e.kind === 'customer' && e.state === 'waiting');
+    const waitingCust = (this.activeCheckoutCustomer && this.activeCheckoutCustomer.state === 'waiting')
+      ? this.activeCheckoutCustomer
+      : this.entities.entities.find((e) => e.kind === 'customer' && e.state === 'waiting');
     if (!waitingCust) {
       this.onSubtitle('No customer waiting at the register.');
       return;
@@ -1169,7 +1197,13 @@ export class DayDirector {
     this.clearCounterItems();
     sound.registerBeep();
     this.entities.sendCustomerOut(waitingCust);
-    this.onSubtitle('Checked out customer.');
+    const nextCust = this.entities.entities.find((e) => e.kind === 'customer' && e.state === 'waiting' && e !== waitingCust);
+    if (nextCust) {
+      this.spawnCustomerCounterItems(nextCust);
+      this.onSubtitle('Checked out customer. Next customer stepped up to the counter.');
+    } else {
+      this.onSubtitle('Checked out customer.');
+    }
 
     if (gameState.day === 1 && !this.flags.has('d1_cleaner')) {
       this.flags.add('d1_cleaner');
@@ -1265,9 +1299,8 @@ export class DayDirector {
       this.chores.completeChore('call_cleaner');
       if (count > 0) {
         if (cleaner.carriedBag) cleaner.carriedBag.visible = true;
-        sound.playVoice('cleaner_pickup', 1.0);
         this.onSubtitle(`Official: "Got ${count} specimen(s). I'll drop $${total.toLocaleString()} on your counter on my way out."`);
-        setTimeout(() => this.entities.sendCleanerOut(cleaner, () => this.dropCashOnCounter(total, `Cleaner Specimen Pickup (${count})`)), 1800);
+        setTimeout(() => this.entities.sendCleanerOut(cleaner, () => this.dropCashOnCounter(total, `Cleaner Specimen Pickup (${count})`, true)), 1800);
       } else {
         sound.playVoice('cleaner_empty', 1.0);
         this.onSubtitle('Official: "Freezer is empty? Don\'t waste my call."');

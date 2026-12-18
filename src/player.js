@@ -254,7 +254,7 @@ export class PlayerController {
         return;
       }
       if (e.button !== 0) return;
-      if (this.currentInteractTarget && this.currentInteractTarget.id && this.currentInteractTarget.id.startsWith('scan_item_')) {
+      if (this.currentInteractTarget && this.currentInteractTarget.id && (this.currentInteractTarget.id.startsWith('scan_item_') || this.currentInteractTarget.id === 'cash_stack')) {
         this.currentInteractTarget.onInteract();
         return;
       }
