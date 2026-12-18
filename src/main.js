@@ -28,7 +28,7 @@ import { createTextures } from './textures.js?v=12';
 import { UIController } from './ui.js?v=4';
 import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
-import { buildFacility } from './facility.js';
+import { buildFacility, FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES, getFacilityZoneAt } from './facility.js';
 
 const canvas = document.getElementById('webgl-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -71,6 +71,8 @@ let cleanerHoldTimer = 0;
 let day15MorphPhase = 0;
 let day15ChimePlayed = false;
 let day15GlitchPlayed = false;
+let day15BossProp = null;
+let day15BloodAdded = false;
 const sanityFxEl = document.getElementById('sanity-fx');
 
 function startCleanerIntroCutscene(cleanerEnt, onDone) {
@@ -97,6 +99,11 @@ function startDay15MorphCutscene(cleanerEnt, onDone) {
   day15MorphPhase = 0;
   day15ChimePlayed = false;
   day15GlitchPlayed = false;
+  day15BloodAdded = false;
+  if (day15BossProp && day15BossProp.group) {
+    scene.remove(day15BossProp.group);
+  }
+  day15BossProp = null;
   cleanerCutsceneTarget = cleanerEnt;
   cleanerCutsceneDone = onDone;
   if (cleanerEnt && cleanerEnt.mesh) {
@@ -106,7 +113,7 @@ function startDay15MorphCutscene(cleanerEnt, onDone) {
   }
   player.exitLock();
   ui.el.hud.classList.add('hidden');
-  ui.el.introCaption.textContent = 'The Cleaner stumbles through the front door, drenched in blood...';
+  ui.el.introCaption.textContent = 'The Cleaner stumbles through the front door, blood-soaked and looking back in terror...';
   ui.el.introOverlay.classList.remove('hidden');
 }
 
@@ -514,6 +521,10 @@ for (const fi of facility.interactables) {
       ui.el.phoneModal.classList.remove('hidden');
       setTimeout(() => ui.el.inputEmpId.focus(), 50);
     };
+  } else if (fi.id === 'fac_tacmap') {
+    fi.onInteract = () => {
+      openTacMapModal();
+    };
   } else if (fi.id === 'fac_armory') {
     fi.onInteract = () => {
       mode = 'modal';
@@ -638,7 +649,7 @@ function beginDayPlay(dayNum) {
 }
 
 function beginDay(dayNum) {
-  if (dayNum >= 2 && !(dayNum >= 16 && dayNum <= 21) && dayNum !== 25) {
+  if (dayNum >= 2 && dayNum !== 25) {
     startDayWalkIn(dayNum);
   } else {
     beginDayPlay(dayNum);
@@ -650,12 +661,17 @@ function startDayWalkIn(dayNum) {
   mode = 'day_walkin';
   introTimer = 0;
   cutsceneChimePlayed = false;
+  const isFacility = dayNum >= 16 && dayNum <= 21;
+  facility.group.visible = isFacility;
+  maze.group.visible = false;
   player.exitLock();
   ui.el.titleScreen.classList.add('hidden');
   ui.el.deathScreen.classList.add('hidden');
   ui.el.summaryScreen.classList.add('hidden');
   ui.el.hud.classList.add('hidden');
-  ui.el.introCaption.textContent = `DAY ${dayNum} — Heading in for the night shift...`;
+  ui.el.introCaption.textContent = isFacility
+    ? `DAY ${dayNum} — Entering the Area 51 Containment Facility...`
+    : `DAY ${dayNum} — Heading in for the night shift...`;
   ui.el.introOverlay.classList.remove('hidden');
 }
 
@@ -663,10 +679,14 @@ function startDayWalkOut() {
   mode = 'day_walkout';
   introTimer = 0;
   cutsceneChimePlayed = false;
+  const isFacility = gameState.day >= 16 && gameState.day <= 21;
+  facility.group.visible = isFacility;
   player.exitLock();
   ui.el.hud.classList.add('hidden');
   ui.el.phoneModal.classList.add('hidden');
-  ui.el.introCaption.textContent = `DAY ${gameState.day} COMPLETE — Heading out to the lot...`;
+  ui.el.introCaption.textContent = isFacility
+    ? `DAY ${gameState.day} COMPLETE — Exiting Facility to the Containment Van...`
+    : `DAY ${gameState.day} COMPLETE — Heading out to the lot...`;
   ui.el.introOverlay.classList.remove('hidden');
 }
 
@@ -701,13 +721,17 @@ function finishCutscene() {
     cleanerCutsceneTarget = null;
     if (cb) cb();
   } else if (mode === 'day15_morph') {
+    if (day15BossProp && day15BossProp.group) {
+      scene.remove(day15BossProp.group);
+      day15BossProp = null;
+    }
     camera.fov = 72;
     camera.updateProjectionMatrix();
     ui.el.introOverlay.classList.add('hidden');
     ui.el.hud.classList.remove('hidden');
-    // Face player toward transformed Boss at (1.2, 1.8)
+    // Face player toward the anomaly at (1.2, 2.2)
     const dx = 1.2 - player.position.x;
-    const dz = 1.8 - player.position.z;
+    const dz = 2.2 - player.position.z;
     player.yaw = Math.atan2(-dx, -dz);
     player.pitch = 0;
     player.syncCamera();
@@ -722,9 +746,14 @@ function finishCutscene() {
 }
 
 function finishDay() {
-  addCash(100, 'Convenience Store Daily Wage');
+  const isFacility = gameState.day >= 16 && gameState.day <= 21;
+  addCash(isFacility ? 250 : 100, isFacility ? 'Facility Commanding Officer Pay' : 'Convenience Store Daily Wage');
   saveGame();
-  startDayWalkOut();
+  if (gameState.day === 25) {
+    showDaySummary();
+  } else {
+    startDayWalkOut();
+  }
 }
 
 function showDaySummary() {
@@ -888,6 +917,208 @@ if (closeGunRackBtn) {
   });
 }
 
+let tacSelectedUnit = 'ALL'; // 'ALL' or trooper.id
+
+function openTacMapModal() {
+  mode = 'modal';
+  player.exitLock();
+  document.getElementById('tacmap-modal').classList.remove('hidden');
+  renderTacMapModal();
+}
+
+function renderTacMapModal() {
+  const modal = document.getElementById('tacmap-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+
+  const rosterEl = document.getElementById('tacmap-roster');
+  const selLbl = document.getElementById('tacmap-selection-label');
+  const troopers = entities.entities.filter((e) => e.kind === 'trooper');
+
+  if (tacSelectedUnit !== 'ALL') {
+    const found = troopers.find((t) => t.id === tacSelectedUnit && t.state !== 'dead');
+    if (!found) tacSelectedUnit = 'ALL';
+  }
+  const activeSel = troopers.find((t) => t.id === tacSelectedUnit);
+  if (selLbl) selLbl.textContent = activeSel ? `${activeSel.callsign} (INDIVIDUAL)` : 'ALL SQUAD (GROUP)';
+
+  if (rosterEl) {
+    let html = `<button class="tacmap-unit-btn ${tacSelectedUnit === 'ALL' ? 'selected' : ''}" data-unit="ALL">ALL SQUAD (GROUP)</button>`;
+    for (const t of troopers) {
+      const dead = t.state === 'dead';
+      const z = getFacilityZoneAt(t.mesh.position.x, t.mesh.position.z);
+      const status = dead ? 'KIA' : `${Math.max(0, Math.round(t.hp))}HP | ${z.shortName}`;
+      html += `<button class="tacmap-unit-btn ${tacSelectedUnit === t.id ? 'selected' : ''} ${dead ? 'kia' : ''}" data-unit="${t.id}" ${dead ? 'disabled' : ''}>${t.callsign}: ${status}</button>`;
+    }
+    rosterEl.innerHTML = html;
+    rosterEl.querySelectorAll('.tacmap-unit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        tacSelectedUnit = btn.dataset.unit;
+        sound.tone(540, 0.04, 'sine', 0.04);
+        renderTacMapModal();
+      });
+    });
+  }
+
+  const tc = document.getElementById('tacmap-canvas');
+  if (!tc) return;
+  const ctx = tc.getContext('2d');
+  const w = tc.width;
+  const h = tc.height;
+  ctx.fillStyle = '#061012';
+  ctx.fillRect(0, 0, w, h);
+
+  const toX = (wx) => ((wx - FACILITY_OFFSET_X + 36) / 72) * w;
+  const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 32) / 68) * h;
+
+  for (const z of FACILITY_ZONES) {
+    const rx = ((z.minX + 36) / 72) * w;
+    const ry = ((z.minZ + 32) / 68) * h;
+    const rw = ((z.maxX - z.minX) / 72) * w;
+    const rh = ((z.maxZ - z.minZ) / 68) * h;
+    ctx.fillStyle = 'rgba(20, 44, 48, 0.58)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = '#33656e';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#89c4ce';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(z.name, rx + rw / 2, ry + 16);
+  }
+
+  // Player cyan dot
+  ctx.fillStyle = '#57e3ff';
+  ctx.beginPath();
+  ctx.arc(toX(player.position.x), toY(player.position.z), 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#cdeff5';
+  ctx.font = 'bold 10px monospace';
+  ctx.fillText('YOU', toX(player.position.x), toY(player.position.z) - 9);
+
+  // Commando green dots & order lines
+  for (const t of troopers) {
+    const tx = toX(t.mesh.position.x);
+    const ty = toY(t.mesh.position.z);
+    if (t.state === 'dead') {
+      ctx.strokeStyle = '#8c3535';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx - 5, ty - 5); ctx.lineTo(tx + 5, ty + 5);
+      ctx.moveTo(tx + 5, ty - 5); ctx.lineTo(tx - 5, ty + 5);
+      ctx.stroke();
+      continue;
+    }
+    if (t.assignedPos) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(88, 255, 122, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(toX(t.assignedPos.x), toY(t.assignedPos.z));
+      ctx.stroke();
+      ctx.restore();
+    }
+    const isSel = tacSelectedUnit === t.id || tacSelectedUnit === 'ALL';
+    ctx.fillStyle = '#58ff7a';
+    ctx.beginPath();
+    ctx.arc(tx, ty, isSel ? 7 : 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (isSel) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#b9ffd0';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText(t.callsign, tx, ty - 10);
+  }
+
+  // Monster pulsing red dots
+  const pulse = 6 + Math.sin(performance.now() * 0.01) * 2;
+  for (const e of entities.entities) {
+    if (e.kind === 'mutant' && (e.state === 'active' || e.state === 'staggered') && e.mesh.visible) {
+      const mx = toX(e.mesh.position.x);
+      const my = toY(e.mesh.position.z);
+      ctx.fillStyle = '#ff3636';
+      ctx.beginPath();
+      ctx.arc(mx, my, pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffb3b3';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText(e.variant.toUpperCase(), mx, my - 11);
+    }
+  }
+}
+
+const tacCanvasEl = document.getElementById('tacmap-canvas');
+if (tacCanvasEl) {
+  tacCanvasEl.addEventListener('click', (ev) => {
+    const rect = tacCanvasEl.getBoundingClientRect();
+    const cx = ((ev.clientX - rect.left) / rect.width) * tacCanvasEl.width;
+    const cy = ((ev.clientY - rect.top) / rect.height) * tacCanvasEl.height;
+
+    const toX = (wx) => ((wx - FACILITY_OFFSET_X + 36) / 72) * tacCanvasEl.width;
+    const toY = (wz) => ((wz - FACILITY_OFFSET_Z + 32) / 68) * tacCanvasEl.height;
+
+    // 1. Check if user clicked a living commando dot
+    const troopers = entities.entities.filter((e) => e.kind === 'trooper' && e.state !== 'dead');
+    for (const t of troopers) {
+      const d = Math.hypot(cx - toX(t.mesh.position.x), cy - toY(t.mesh.position.z));
+      if (d <= 14) {
+        tacSelectedUnit = t.id;
+        sound.tone(620, 0.05, 'sine', 0.05);
+        renderTacMapModal();
+        return;
+      }
+    }
+
+    // 2. Otherwise check which Facility zone was clicked & dispatch
+    const lx = (cx / tacCanvasEl.width) * 72 - 36;
+    const lz = (cy / tacCanvasEl.height) * 68 - 32;
+    const zone = FACILITY_ZONES.find((z) => lx >= z.minX && lx <= z.maxX && lz >= z.minZ && lz <= z.maxZ);
+    if (!zone) return;
+
+    if (tacSelectedUnit === 'ALL') {
+      entities.commandAllTroopers(zone);
+      ui.showSubtitle(`ALL SQUAD dispatched to investigate ${zone.name}!`);
+    } else {
+      const t = troopers.find((tr) => tr.id === tacSelectedUnit);
+      if (t) {
+        entities.commandTrooper(t.id, zone);
+        ui.showSubtitle(`${t.callsign} dispatched to investigate ${zone.name}!`);
+      }
+    }
+    sound.pickup();
+    renderTacMapModal();
+  });
+}
+
+const closeTacBtn = document.getElementById('btn-close-tacmap');
+if (closeTacBtn) {
+  closeTacBtn.addEventListener('click', () => {
+    ignorePauseUntil = performance.now() + 300;
+    document.getElementById('tacmap-modal').classList.add('hidden');
+    mode = 'playing';
+    try { player.requestLock(); } catch {}
+  });
+}
+
+for (const [btnId, cmdMode] of [['btn-tac-follow', 'follow'], ['btn-tac-suppress', 'suppress'], ['btn-tac-hold', 'hold']]) {
+  const b = document.getElementById(btnId);
+  if (b) {
+    b.addEventListener('click', () => {
+      gameState.squadCommand = cmdMode;
+      entities.clearTrooperAssignments();
+      const lbl = document.getElementById('squad-cmd-label');
+      if (lbl) lbl.textContent = `MODE: ${cmdMode.toUpperCase()}`;
+      sound.tone(440, 0.04, 'square', 0.04);
+      ui.showSubtitle(`Strike Squad: ${cmdMode.toUpperCase()}`);
+      renderTacMapModal();
+    });
+  }
+}
+
 document.addEventListener('keydown', (e) => {
   if (mode === 'dialogue' && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
@@ -916,10 +1147,15 @@ document.addEventListener('keydown', (e) => {
   } else if (mode === 'playing' && (e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyB')) {
     if ([16, 17, 18, 21].includes(gameState.day)) {
       gameState.squadCommand = e.code === 'KeyZ' ? 'follow' : e.code === 'KeyX' ? 'suppress' : 'hold';
+      entities.clearTrooperAssignments();
       const lbl = document.getElementById('squad-cmd-label');
       if (lbl) lbl.textContent = `MODE: ${gameState.squadCommand.toUpperCase()}`;
       sound.tone(440, 0.04, 'square', 0.04);
       ui.showSubtitle(`Strike Squad: ${gameState.squadCommand.toUpperCase()}`);
+    }
+  } else if (mode === 'playing' && e.code === 'KeyM') {
+    if (gameState.day >= 16 && gameState.day <= 21) {
+      openTacMapModal();
     }
   } else if (e.code === 'Escape') {
     e.preventDefault();
@@ -930,6 +1166,7 @@ document.addEventListener('keydown', (e) => {
       document.getElementById('armory-modal').classList.add('hidden');
       document.getElementById('cctv-modal').classList.add('hidden');
       document.getElementById('gunrack-modal').classList.add('hidden');
+      document.getElementById('tacmap-modal').classList.add('hidden');
       if (!document.getElementById('harvest-modal').classList.contains('hidden')) {
         harvestMinigame.close();
       } else {
@@ -1155,26 +1392,48 @@ function animate(now) {
     introTimer += dt;
     const t = Math.min(1, introTimer / 2.2);
     const bob = Math.sin(introTimer * 9) * 0.04;
-    const camX = 2.5;
-    const camZ = 10.5 - t * 5.0; // ends at z = 5.5, just inside the sliding door at z = 6.0
-    camera.position.set(camX, 1.65 + bob, camZ);
-    camera.lookAt(2.5, 1.65, camZ - 4.0);
-    if (!cutsceneChimePlayed && camZ <= 6.0) {
-      cutsceneChimePlayed = true;
-      sound.doorChime();
+    if (pendingWalkInDay >= 16 && pendingWalkInDay <= 21) {
+      const camX = FACILITY_OFFSET_X;
+      const camZ = 17.5 - t * 12.0; // Parking lot -> South Blast Door (z=8) -> Command Room (z=5.5)
+      camera.position.set(camX, 1.65 + bob, camZ);
+      camera.lookAt(FACILITY_OFFSET_X, 1.65, -4.0);
+      if (!cutsceneChimePlayed && camZ <= 9.0) {
+        cutsceneChimePlayed = true;
+        sound.doorSlide();
+      }
+    } else {
+      const camX = 2.5;
+      const camZ = 10.5 - t * 5.0; // ends at z = 5.5, just inside the sliding door at z = 6.0
+      camera.position.set(camX, 1.65 + bob, camZ);
+      camera.lookAt(2.5, 1.65, camZ - 4.0);
+      if (!cutsceneChimePlayed && camZ <= 6.0) {
+        cutsceneChimePlayed = true;
+        sound.doorChime();
+      }
     }
     if (introTimer >= 2.2) finishCutscene();
   } else if (mode === 'day_walkout') {
     introTimer += dt;
     const t = Math.min(1, introTimer / 2.6);
-    const camX = t < 0.35 ? 2.0 + (t / 0.35) * 0.5 : 2.5;
-    const camZ = 4.0 + t * 7.5;
     const bob = Math.sin(introTimer * 9) * 0.04;
-    camera.position.set(camX, 1.65 + bob, camZ);
-    camera.lookAt(-1.5, 1.4, 15.0);
-    if (!cutsceneChimePlayed && camZ >= 6.0) {
-      cutsceneChimePlayed = true;
-      sound.doorChime();
+    if (gameState.day >= 16 && gameState.day <= 21) {
+      const camX = FACILITY_OFFSET_X;
+      const camZ = 2.0 + t * 14.5; // Command Room -> South Blast Door (z=8) -> Parking Lot Van
+      camera.position.set(camX, 1.65 + bob, camZ);
+      camera.lookAt(FACILITY_OFFSET_X + 4.5, 1.3, 18.0);
+      if (!cutsceneChimePlayed && camZ >= 7.5) {
+        cutsceneChimePlayed = true;
+        sound.doorSlide();
+      }
+    } else {
+      const camX = t < 0.35 ? 2.0 + (t / 0.35) * 0.5 : 2.5;
+      const camZ = 4.0 + t * 7.5;
+      camera.position.set(camX, 1.65 + bob, camZ);
+      camera.lookAt(-1.5, 1.4, 15.0);
+      if (!cutsceneChimePlayed && camZ >= 6.0) {
+        cutsceneChimePlayed = true;
+        sound.doorChime();
+      }
     }
     if (introTimer >= 2.6) finishCutscene();
   } else if (mode === 'cleaner_intro') {
@@ -1197,11 +1456,11 @@ function animate(now) {
     }
   } else if (mode === 'day15_morph') {
     introTimer += dt;
-    if (introTimer < 3.4) {
-      // Phase 1: Cleaner walks in through front door while camera pans & zooms in
-      entities.update(dt * 0.72, camera.position);
-      const t = Math.min(1, introTimer / 3.4);
-      camera.fov = 72 - t * 24;
+    if (introTimer < 2.8) {
+      // Phase 1: Cleaner stumbles in through front door while camera pans & zooms in
+      entities.update(dt * 0.85, camera.position);
+      const t = Math.min(1, introTimer / 2.8);
+      camera.fov = 72 - t * 22;
       camera.updateProjectionMatrix();
       camera.position.set(-1.0 + t * 1.1, 1.48, 2.2 - t * 0.4);
       if (cleanerCutsceneTarget) {
@@ -1213,36 +1472,52 @@ function animate(now) {
         }
       }
     } else {
-      // Phase 2: Cleaner stops and mutates into the Boss monster
+      // Phase 2: Massive 10-ft Boss monster bursts through the door and devours the Cleaner
       if (day15MorphPhase === 0) {
         day15MorphPhase = 1;
         sound.monsterArrival();
-        ui.el.introCaption.textContent = 'His bones snap and lengthen—his suit tears apart as he mutates before your eyes!';
+        sound.playerHit();
+        day15BossProp = entities.spawnCutsceneBoss(2.4, 5.4);
+        ui.el.introCaption.textContent = 'A massive 10-foot anomaly lunges through the doorway and devours the Cleaner before your eyes!';
       }
-      const mt = Math.min(1, (introTimer - 3.4) / 2.8);
-      if (!day15GlitchPlayed && mt >= 0.45) {
+      const mt = Math.min(1, (introTimer - 2.8) / 3.4);
+      if (!day15GlitchPlayed && mt >= 0.42) {
         day15GlitchPlayed = true;
-        sound.glitchBurst();
+        sound.monsterScreech();
+        sound.playerHit();
       }
-      camera.fov = 48 - mt * 6;
+      if (!day15BloodAdded && mt >= 0.55) {
+        day15BloodAdded = true;
+        world.addBloodDecal(1.2, 2.2);
+      }
+      camera.fov = 50 - mt * 6;
       camera.updateProjectionMatrix();
-      const shakeX = (Math.random() - 0.5) * 0.05 * mt;
-      const shakeY = (Math.random() - 0.5) * 0.05 * mt;
-      camera.position.set(0.1 + shakeX, 1.48 + shakeY, 1.8);
+      const shakeX = (Math.random() - 0.5) * 0.06 * mt;
+      const shakeY = (Math.random() - 0.5) * 0.06 * mt;
+      camera.position.set(0.1 + shakeX, 1.48 + shakeY, 1.6);
+
       if (cleanerCutsceneTarget) {
-        const cp = cleanerCutsceneTarget.mesh.position;
-        // Accelerating strobe between cleaner & minotaur boss sprite, settling on minotaur
-        const strobeFreq = 7 + mt * 20;
-        const useBoss = mt > 0.78 || Math.sin(introTimer * strobeFreq * Math.PI) > 0;
-        const tint = mt > 0.8 ? 0xffffff : (Math.sin(introTimer * 35) > 0 ? 0xff3322 : 0xffffff);
-        entities.setCleanerMorphFrame(cleanerCutsceneTarget, useBoss, tint);
-        const s = 1.0 + mt * 0.45;
-        cleanerCutsceneTarget.mesh.scale.set(s, s, s);
-        cleanerCutsceneTarget.mesh.position.x = 1.2 + (Math.random() - 0.5) * 0.08 * (1 - mt * 0.4);
-        cleanerCutsceneTarget.mesh.position.z = 1.8 + (Math.random() - 0.5) * 0.08 * (1 - mt * 0.4);
-        cleanerCutsceneTarget.mesh.lookAt(camera.position.x, 0, camera.position.z);
-        camera.lookAt(cp.x, 1.55 + mt * 0.2, cp.z);
+        const collapse = Math.max(0, 1 - mt * 1.65);
+        cleanerCutsceneTarget.mesh.scale.set(1 + (1 - collapse) * 0.35, Math.max(0.05, collapse), 1);
+        cleanerCutsceneTarget.mesh.position.set(1.2, 0, 2.2);
+        if (cleanerCutsceneTarget.standPlane) {
+          cleanerCutsceneTarget.standPlane.material.color.setHex(mt > 0.2 ? 0xaa1818 : 0xffffff);
+        }
+        if (collapse <= 0.05) cleanerCutsceneTarget.mesh.visible = false;
       }
+
+      if (day15BossProp && day15BossProp.group) {
+        const lungeT = Math.min(1, mt / 0.24);
+        const bx = 2.4 + (1.2 - 2.4) * lungeT + (Math.random() - 0.5) * 0.14 * lungeT;
+        const bz = 5.4 + (2.2 - 5.4) * lungeT + (Math.random() - 0.5) * 0.14 * lungeT;
+        const maulBob = lungeT >= 1 ? Math.abs(Math.sin(introTimer * 18)) * 0.28 : 0;
+        day15BossProp.group.position.set(bx, maulBob, bz);
+        day15BossProp.group.lookAt(camera.position.x, 0, camera.position.z);
+        if (day15BossProp.plane) {
+          day15BossProp.plane.material.color.setHex(Math.sin(introTimer * 32) > 0 ? 0xff4433 : 0xffffff);
+        }
+      }
+      camera.lookAt(1.2, 1.35, 2.2);
     }
     if (introTimer >= 6.2) {
       finishCutscene();
@@ -1257,6 +1532,9 @@ function animate(now) {
     entities.update(dt, player.position);
     director.update(dt, player.position);
     world.updateEffects(dt);
+    if (gameState.day >= 16 && gameState.day <= 21) {
+      facility.updateTacMap(entities.entities, player.position);
+    }
 
     const hasActiveMonster = entities.entities.some(
       (e) => e.kind === 'mutant' && (e.state === 'active' || e.state === 'staggered')
@@ -1418,7 +1696,7 @@ function animate(now) {
     { pos: camera.position, kind: 'player' },
     ...entities.entities.filter((e) => e.mesh.visible).map((e) => ({ pos: e.mesh.position, kind: e.kind })),
   ];
-  if (mode === 'playing' || mode === 'intro' || mode === 'day_walkin' || mode === 'day_walkout' || mode === 'cleaner_intro') {
+  if (mode === 'playing' || mode === 'intro' || mode === 'day_walkin' || mode === 'day_walkout' || mode === 'cleaner_intro' || mode === 'day15_morph') {
     world.updateDoors(dt, doorActors, gameState.day, gameState.freezerUnlocked);
   }
 

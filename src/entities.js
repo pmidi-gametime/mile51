@@ -3,6 +3,7 @@ import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
 import { loadSpriteTexture, createCommandoSpriteTexture } from './textures.js?v=12';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -746,20 +747,63 @@ export class EntityManager {
       this.scene.add(spriteObj.group);
       this.entities.push({
         id: `trooper_${i}_${Date.now()}`,
+        callsign: `Alpha-${i + 1}`,
         kind: 'trooper',
         mesh: spriteObj.group,
         standPlane: spriteObj.plane,
         frontTex: SPRITE_TEXTURES.commando,
         backTex: SPRITE_TEXTURES.commandoBack,
         isSprite: true,
+        hp: 100,
+        maxHp: 100,
+        hitFlashTimer: 0,
+        assignedZoneId: null,
+        assignedPos: null,
         walkCycle: 0,
         offsetX: ox,
         offsetZ: oz,
-        fireCooldown: 0.4 + Math.random() * 0.6,
+        fireCooldown: 0.6 + Math.random() * 0.8,
         fireFlashTimer: 0,
         state: 'active',
       });
     }
+  }
+
+  commandTrooper(trooperId, zone) {
+    const t = this.entities.find((e) => e.id === trooperId && e.kind === 'trooper' && e.state !== 'dead');
+    if (!t || !zone) return false;
+    t.assignedZoneId = zone.id;
+    t.assignedPos = new THREE.Vector3(
+      FACILITY_OFFSET_X + zone.lx + (Math.random() - 0.5) * 3.0,
+      0,
+      FACILITY_OFFSET_Z + zone.lz + (Math.random() - 0.5) * 3.0
+    );
+    return true;
+  }
+
+  commandAllTroopers(zone) {
+    if (!zone) return;
+    for (const e of this.entities) {
+      if (e.kind === 'trooper' && e.state !== 'dead') {
+        this.commandTrooper(e.id, zone);
+      }
+    }
+  }
+
+  clearTrooperAssignments() {
+    for (const e of this.entities) {
+      if (e.kind === 'trooper') {
+        e.assignedZoneId = null;
+        e.assignedPos = null;
+      }
+    }
+  }
+
+  spawnCutsceneBoss(x, z) {
+    const boss = makeBillboardGroup(SPRITE_TEXTURES.minotaur, 2.2, 2.9);
+    boss.group.position.set(x, 0, z);
+    this.scene.add(boss.group);
+    return boss;
   }
 
   setCleanerMorphFrame(cleanerEnt, useBoss, tintHex = 0xffffff) {
@@ -897,9 +941,17 @@ export class EntityManager {
       }
       hitEnt.hitFlashTimer = 0.14;
 
+      const facScale = (gameState.day >= 16 && gameState.day <= 21) ? 0.45 : 1.0;
+      if (gameState.day >= 16 && gameState.day <= 21 && hitEnt.aiPhase !== 'retreat' && Math.random() < 0.35) {
+        hitEnt.aiPhase = 'retreat';
+        hitEnt.aiTimer = 3.5 + Math.random() * 1.5;
+        const zPick = FACILITY_ZONES[Math.floor(Math.random() * FACILITY_ZONES.length)];
+        hitEnt.retreatTarget = new THREE.Vector3(FACILITY_OFFSET_X + zPick.lx, 0, FACILITY_OFFSET_Z + zPick.lz);
+      }
+
       if (hitEnt.isFireWeak) {
         if (weaponItem.id === 'flamethrower') {
-          hitEnt.shotgunHits += 1;
+          hitEnt.shotgunHits += 1 * facScale;
           if (hitEnt.shotgunHits >= 2) this.downMutant(hitEnt, false);
         } else {
           hitEnt.state = 'staggered';
@@ -915,8 +967,8 @@ export class EntityManager {
           hitEnt.staggerTimer = 0.8;
           this.onSubtitle('Tranq barely slows the Boss! Use heavy weapons!');
         } else {
-          const dmg = weaponItem.id === 'ar' ? 0.65 : weaponItem.id === 'flamethrower' ? 0.85 : 1.0;
-          hitEnt.shotgunHits += dmg;
+          const baseDmg = weaponItem.id === 'ar' ? 0.65 : weaponItem.id === 'flamethrower' ? 0.85 : 1.0;
+          hitEnt.shotgunHits += baseDmg * facScale;
           if (hitEnt.shotgunHits >= 6) {
             this.downMutant(hitEnt, false);
           } else {
@@ -942,7 +994,7 @@ export class EntityManager {
           hitEnt.staggerTimer = 1.5;
           this.onSubtitle('Darts bounce off! Use the Shotgun!');
         } else {
-          hitEnt.tranqHits += 1;
+          hitEnt.tranqHits += 1 * facScale;
           if (hitEnt.tranqHits >= 2) {
             this.downMutant(hitEnt, true);
           } else {
@@ -950,19 +1002,19 @@ export class EntityManager {
           }
         }
       } else if (weaponItem.id === 'shotgun' || weaponItem.id === 'aa12') {
-        hitEnt.shotgunHits += 1;
+        hitEnt.shotgunHits += 1 * facScale;
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
         }
       } else if (weaponItem.id === 'ar') {
-        hitEnt.shotgunHits += 0.5;
+        hitEnt.shotgunHits += 0.5 * facScale;
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
         }
       } else if (weaponItem.id === 'flamethrower') {
-        hitEnt.shotgunHits += 0.7;
+        hitEnt.shotgunHits += 0.7 * facScale;
         const needed = (hitEnt.isArmored || hitEnt.isMimic) ? 2 : 1;
         if (hitEnt.shotgunHits >= needed) {
           this.downMutant(hitEnt, false);
@@ -1269,30 +1321,34 @@ export class EntityManager {
           }
         }
       } else if (e.kind === 'trooper') {
+        if (e.state === 'dead') continue;
         const cmd = gameState.squadCommand || 'follow';
         const activeMutant = this.entities.find(
           (m) => m.kind === 'mutant' && (m.state === 'active' || m.state === 'staggered' || m.state === 'browsing' || m.state === 'waiting') && m.mesh.visible
         );
         e.mesh.lookAt(playerPos.x, e.mesh.position.y, playerPos.z);
         if (e.fireFlashTimer > 0) e.fireFlashTimer = Math.max(0, e.fireFlashTimer - dt);
+        if (e.hitFlashTimer > 0) e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
         if (e.standPlane) {
-          e.standPlane.material.color.setHex(e.fireFlashTimer > 0 ? 0xffe48a : 0xffffff);
+          if (e.hitFlashTimer > 0) e.standPlane.material.color.setHex(0xff3b3b);
+          else if (e.fireFlashTimer > 0) e.standPlane.material.color.setHex(0xffe48a);
+          else e.standPlane.material.color.setHex(0xffffff);
         }
 
-        if (cmd === 'hold') {
+        if (cmd === 'hold' && !e.assignedPos) {
           e.mesh.position.y = 0;
           if (e.standPlane && e.frontTex && e.standPlane.material.map !== e.frontTex) {
             e.standPlane.material.map = e.frontTex;
             e.standPlane.material.needsUpdate = true;
           }
         } else {
-          const targetX = playerPos.x + (e.offsetX || 0);
-          const targetZ = playerPos.z + (e.offsetZ || 0);
+          const targetX = e.assignedPos ? e.assignedPos.x : playerPos.x + (e.offsetX || 0);
+          const targetZ = e.assignedPos ? e.assignedPos.z : playerPos.z + (e.offsetZ || 0);
           const dx = targetX - e.mesh.position.x;
           const dz = targetZ - e.mesh.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist > 0.75) {
-            const spd = dist > 5 ? 5.2 : 3.6;
+          if (dist > 0.85) {
+            const spd = e.assignedPos ? 4.3 : (dist > 5 ? 5.2 : 3.6);
             const prevX = e.mesh.position.x;
             const prevZ = e.mesh.position.z;
             this.moveEntityWithCollision(e, (dx / dist) * spd * dt, (dz / dist) * spd * dt, 0.3);
@@ -1319,29 +1375,29 @@ export class EntityManager {
             }
           }
         }
-        // Squad gunfire suppression against active mutants
-        if (activeMutant && (cmd === 'suppress' || cmd === 'follow')) {
+        // Squad gunfire suppression against active mutants (balanced so 1 monster > 1 commando)
+        if (activeMutant && (cmd === 'suppress' || cmd === 'follow' || e.assignedPos)) {
           e.fireCooldown -= dt;
           const mDist = e.mesh.position.distanceTo(activeMutant.mesh.position);
-          if (e.fireCooldown <= 0 && mDist < 22) {
-            e.fireCooldown = cmd === 'suppress' ? 0.65 : 1.15;
+          if (e.fireCooldown <= 0 && mDist < 18) {
+            e.fireCooldown = cmd === 'suppress' ? 1.25 : 1.75;
             e.fireFlashTimer = 0.09;
             sound.arShot();
             if (!activeMutant.isMinotaur && !activeMutant.isFireWeak) {
               activeMutant.hitFlashTimer = 0.12;
               if (activeMutant.isBoss) {
-                activeMutant.shotgunHits += 0.22;
+                activeMutant.shotgunHits += 0.12;
                 if (activeMutant.shotgunHits >= 6) this.downMutant(activeMutant, false);
               } else if (activeMutant.isArmored || activeMutant.isMimic) {
-                activeMutant.shotgunHits += 0.28;
+                activeMutant.shotgunHits += 0.14;
                 if (activeMutant.shotgunHits >= 2) this.downMutant(activeMutant, false);
               } else {
-                activeMutant.tranqHits += 0.5;
+                activeMutant.tranqHits += 0.22;
                 if (activeMutant.tranqHits >= 2) this.downMutant(activeMutant, false);
               }
             } else if (activeMutant.isFireWeak) {
               activeMutant.state = 'staggered';
-              activeMutant.staggerTimer = 0.45;
+              activeMutant.staggerTimer = 0.35;
             }
           }
         }
@@ -1447,18 +1503,29 @@ export class EntityManager {
           e.animTime = (e.animTime || 0) + dt;
           e.aiTimer -= dt;
 
-          // Pick target (player or a living customer inside the store)
+          // Pick target (player, living customer inside store, or living commando in facility)
           const livingCust = this.entities.find(
             (c) => c.kind === 'customer' && c.alive && c.state !== 'downed' && c.state !== 'bagged' && c.state !== 'gone' && c.mesh.position.z < 7.0
           );
+          const livingTrooper = (playerPos.x < -60)
+            ? this.entities.find((t) => t.kind === 'trooper' && t.state !== 'dead' && t.mesh.position.distanceTo(e.mesh.position) < 16)
+            : null;
           if (e.targetType === 'customer' && !livingCust) {
+            e.targetType = 'player';
+          }
+          if (e.targetType === 'trooper' && !livingTrooper) {
             e.targetType = 'player';
           }
 
           const targetObj = (e.targetType === 'customer' && livingCust) ? livingCust : null;
-          const targetPos = targetObj
-            ? new THREE.Vector3(targetObj.mesh.position.x, 0, targetObj.mesh.position.z)
-            : new THREE.Vector3(playerPos.x, 0, playerPos.z);
+          const targetTrooper = (e.targetType === 'trooper' && livingTrooper) ? livingTrooper : null;
+          const targetPos = e.aiPhase === 'retreat' && e.retreatTarget
+            ? e.retreatTarget
+            : targetObj
+              ? new THREE.Vector3(targetObj.mesh.position.x, 0, targetObj.mesh.position.z)
+              : targetTrooper
+                ? new THREE.Vector3(targetTrooper.mesh.position.x, 0, targetTrooper.mesh.position.z)
+                : new THREE.Vector3(playerPos.x, 0, playerPos.z);
 
           const dir = targetPos.clone().sub(e.mesh.position);
           const dist = dir.length();
@@ -1467,13 +1534,16 @@ export class EntityManager {
           if (e.aiTimer <= 0) {
             if (livingCust && Math.random() < 0.45) {
               e.targetType = 'customer';
+            } else if (livingTrooper && Math.random() < 0.55) {
+              e.targetType = 'trooper';
             } else {
               e.targetType = 'player';
             }
 
             if (e.aiPhase === 'vanished') {
               if (playerPos.x < -60) {
-                e.mesh.position.set(-140 + (Math.random() - 0.5) * 14, 0, 10 + Math.random() * 14);
+                const zPick = FACILITY_ZONES[Math.floor(Math.random() * FACILITY_ZONES.length)];
+                e.mesh.position.set(FACILITY_OFFSET_X + zPick.lx + (Math.random() - 0.5) * 4, 0, FACILITY_OFFSET_Z + zPick.lz + (Math.random() - 0.5) * 4);
               } else {
                 const flatP = new THREE.Vector3(playerPos.x, 0, playerPos.z);
                 const candidates = AMBUSH_SPOTS.filter((sp) => sp.distanceTo(flatP) >= 3.8);
@@ -1559,9 +1629,13 @@ export class EntityManager {
             continue;
           }
 
-          if (dist > 1.35) {
-            dir.normalize();
-            if (e.aiPhase === 'stutter_charge') {
+          if (dist > 1.35 || e.aiPhase === 'retreat') {
+            if (dist > 0.2) dir.normalize();
+            if (e.aiPhase === 'retreat') {
+              e.mesh.position.x += dir.x * 9.8 * dt;
+              e.mesh.position.z += dir.z * 9.8 * dt;
+              e.mesh.scale.set(1.05, 1.0, 1);
+            } else if (e.aiPhase === 'stutter_charge') {
               // Rapid stop-motion horror lunge: 0.08s burst, 0.08s freeze
               const cycle = e.animTime % 0.16;
               if (cycle < 0.08) {
@@ -1603,6 +1677,33 @@ export class EntityManager {
             e.slashDir = Math.random() < 0.5 ? 1 : -1;
             sound.playerHit();
             if (this.onMonsterKilledCustomer) this.onMonsterKilledCustomer(targetObj);
+          } else if (targetTrooper) {
+            e.attackCooldown -= dt;
+            if (e.attackCooldown <= 0) {
+              e.attackCooldown = 0.7;
+              e.attackAnimTimer = 0.24;
+              e.slashDir = Math.random() < 0.5 ? 1 : -1;
+              targetTrooper.hp -= 38;
+              targetTrooper.hitFlashTimer = 0.22;
+              sound.playerHit();
+              if (targetTrooper.hp <= 0) {
+                targetTrooper.state = 'dead';
+                targetTrooper.mesh.position.y = 0.05;
+                if (targetTrooper.standPlane) {
+                  targetTrooper.standPlane.material.map = SPRITE_TEXTURES.downed;
+                  targetTrooper.standPlane.material.color.setHex(0xffffff);
+                  targetTrooper.standPlane.material.needsUpdate = true;
+                  targetTrooper.standPlane.rotation.x = -Math.PI / 2;
+                  targetTrooper.standPlane.position.y = 0.04;
+                }
+                this.onSubtitle(`${targetTrooper.callsign} KIA! Anomaly overpowered them!`);
+                e.targetType = 'player';
+                e.aiPhase = 'retreat';
+                e.aiTimer = 3.5 + Math.random() * 1.5;
+                const zPick = FACILITY_ZONES[Math.floor(Math.random() * FACILITY_ZONES.length)];
+                e.retreatTarget = new THREE.Vector3(FACILITY_OFFSET_X + zPick.lx, 0, FACILITY_OFFSET_Z + zPick.lz);
+              }
+            }
           } else {
             e.attackCooldown -= dt;
             if (e.attackCooldown <= 0) {

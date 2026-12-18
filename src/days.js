@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { createCounterItem } from './props.js';
 import { addCash, createWeaponItem, gameState, giveItemToFreeSlot } from './state.js';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js';
 
 export class DayDirector {
   constructor(world, entities, chores, onSubtitle, onDialogue = null, onCleanerCutscene = null) {
@@ -321,12 +322,12 @@ export class DayDirector {
     } else if (day === 15) {
       this.chores.setChores([
         { id: 'clock_in', label: `Clock in on Wall Phone (ID: ${gameState.employeeId})` },
-        { id: 'd15_boss', label: 'Survive the Cleaner\'s transformation & drop the Boss' },
+        { id: 'd15_boss', label: 'Drop the 10-ft Anomaly that devoured the Cleaner' },
       ]);
       this.showBriefing(
         'ACT II FINALE',
-        'DAY 15 — DAWN & THE CLEANER\'S TRANSFORMATION',
-        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—the Cleaner is stumbling up to the front door, and something is terribly wrong with him.</p>`
+        'DAY 15 — DAWN & THE CLEANER\'S LAST STAND',
+        `<p>Dawn is breaking after the overnight lockdown. Clock in (ID: <b>${gameState.employeeId}</b>)—the Cleaner is sprinting through the front door, and something massive is right behind him.</p>`
       );
     } else if (day === 16) {
       gameState.hasHeatVisor = true;
@@ -699,7 +700,7 @@ export class DayDirector {
       this.onSubtitle('Clocked in for the overnight lockdown. Stay sharp.');
     } else if (d === 15) {
       this.onSubtitle('The Cleaner stumbles through the front door...');
-      const cleaner = this.entities.spawnCleaner([new THREE.Vector3(1.2, 0, 1.8)], null);
+      const cleaner = this.entities.spawnCleaner([new THREE.Vector3(1.2, 0, 2.2)], null);
       const spawnTransformedBoss = () => {
         if (gameState.day !== 15) return;
         if (cleaner) {
@@ -710,13 +711,13 @@ export class DayDirector {
           variant: 'Boss',
           entryType: 'direct',
           x: 1.2,
-          z: 1.8,
+          z: 2.2,
           onDowned: () => {
             this.chores.completeChore('d15_boss');
             this.showBriefing(
               'THE CLEANER\'S DYING WORDS',
               'TAKE MY JOB AT THE FACILITY',
-              `<p>The 10-foot anomaly collapses. The Cleaner gasps from the wreckage: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
+              `<p>The 10-foot anomaly collapses. From the bloodied floor, the dying Cleaner gasps: <i>"Take my job... at the facility. Pack your gear inside..."</i></p>
               <p>Two black-suit agents pull up in a luxury limo and escort you through a dozen electric fences into <b>Act III</b>.</p>`
             );
           },
@@ -728,46 +729,80 @@ export class DayDirector {
         setTimeout(spawnTransformedBoss, 3200);
       }
     } else if (d === 16) {
-      this.entities.spawnSquad(4, -140, 5.2);
-      this.onSubtitle('Strike Squad deployed! Head out the blast doors and eliminate 3 desert anomalies.');
-      let kills = 0;
-      const onKill = () => {
-        kills += 1;
-        if (kills >= 3) {
-          this.chores.completeChore('d16_hunt');
-          this.onSubtitle('Sector cleared! Return to the Command Terminal and clock out.');
-        }
+      this.entities.spawnSquad(4, -140, 3.2);
+      const wavePlan = [
+        { variant: 'Standard', zoneId: 'warehouse_a', label: 'WAVE 1/3: Anomaly detected in WAREHOUSE A! Check Tactical Map [M].' },
+        { variant: 'Standard', zoneId: 'containment', label: 'WAVE 2/3: New breach in CONTAINMENT WING! Dispatch Commandos [M].' },
+        { variant: 'Armored', zoneId: 'warehouse_b', label: 'WAVE 3/3: Armored Anomaly in WAREHOUSE B! Regroup and eliminate it.' },
+      ];
+      let waveIdx = 0;
+      const spawnWave = () => {
+        if (gameState.day !== 16 || waveIdx >= wavePlan.length) return;
+        const w = wavePlan[waveIdx];
+        const z = FACILITY_ZONES.find((fz) => fz.id === w.zoneId) || FACILITY_ZONES[5];
+        this.onSubtitle(w.label);
+        this.entities.spawnMutant({
+          variant: w.variant,
+          entryType: 'direct',
+          x: FACILITY_OFFSET_X + z.lx,
+          z: FACILITY_OFFSET_Z + z.lz,
+          onDowned: () => {
+            waveIdx += 1;
+            if (waveIdx >= wavePlan.length) {
+              this.chores.completeChore('d16_hunt');
+              this.onSubtitle('All Facility sectors cleared! Return to Command Terminal and clock out.');
+            } else {
+              this.onSubtitle('Threat neutralized. Scanning Facility motion sensors...');
+              setTimeout(spawnWave, 4500);
+            }
+          },
+        });
       };
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -145, z: 18, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -134, z: 22, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: -140, z: 26, onDowned: onKill });
+      spawnWave();
     } else if (d === 17) {
-      this.entities.spawnSquad(4, -140, 5.2);
-      this.onSubtitle('Toggle Heat Visor [V] outside the blast doors and eliminate all 3 Mimics!');
-      let kills = 0;
-      const onKill = () => {
-        kills += 1;
-        if (kills >= 3) {
-          this.chores.completeChore('d17_mimics');
-          this.onSubtitle('Mimic Nest cleared! Clock out at the Command Terminal.');
-        }
-      };
-      for (const [mx, mz] of [[-144, 18], [-135, 22], [-139, 27]]) {
-        const m = this.entities.spawnMutant({ variant: 'Mimic', entryType: 'direct', x: mx, z: mz, onDowned: onKill });
+      this.entities.spawnSquad(4, -140, 3.2);
+      const wavePlan = [
+        { zoneId: 'parking', label: 'WAVE 1/3: Mimic spotted near PARKING LOT VAN! Use Heat Visor [V] & Map [M].' },
+        { zoneId: 'warehouse_a', label: 'WAVE 2/3: Second Mimic hiding in WAREHOUSE A!' },
+        { zoneId: 'east_lab', label: 'WAVE 3/3: Final Mimic inside EAST WING LAB!' },
+      ];
+      let waveIdx = 0;
+      const spawnWave = () => {
+        if (gameState.day !== 17 || waveIdx >= wavePlan.length) return;
+        const w = wavePlan[waveIdx];
+        const z = FACILITY_ZONES.find((fz) => fz.id === w.zoneId) || FACILITY_ZONES[7];
+        this.onSubtitle(w.label);
+        const m = this.entities.spawnMutant({
+          variant: 'Mimic',
+          entryType: 'direct',
+          x: FACILITY_OFFSET_X + z.lx,
+          z: FACILITY_OFFSET_Z + z.lz,
+          onDowned: () => {
+            waveIdx += 1;
+            if (waveIdx >= wavePlan.length) {
+              this.chores.completeChore('d17_mimics');
+              this.onSubtitle('Mimic Nest cleared! Clock out at the Command Terminal.');
+            } else {
+              this.onSubtitle('Mimic eliminated. Tracking next thermal signature...');
+              setTimeout(spawnWave, 4500);
+            }
+          },
+        });
         m.waypoints = [];
         m.state = 'active';
-      }
+      };
+      spawnWave();
     } else if (d === 18) {
-      this.entities.spawnSquad(4, -140, 5.2);
-      this.onSubtitle('A Boss Anomaly is charging the Facility perimeter yard!');
+      this.entities.spawnSquad(4, -140, 3.2);
+      this.onSubtitle('A Boss Anomaly breached the PARKING LOT! Check Tactical Map [M] and coordinate Strike Squad!');
       this.entities.spawnMutant({
         variant: 'Boss',
         entryType: 'direct',
         x: -140,
-        z: 20,
+        z: 22,
         onDowned: () => {
           this.chores.completeChore('d18_boss');
-          this.onSubtitle('Perimeter Boss down! Return inside and clock out.');
+          this.onSubtitle('Perimeter Boss down! Return to Command Terminal and clock out.');
         },
       });
     } else if (d === 19) {
@@ -775,7 +810,7 @@ export class DayDirector {
       this.entities.spawnMutant({
         variant: 'Boss',
         entryType: 'direct',
-        x: -146,
+        x: -155,
         z: -3,
         onDowned: () => {
           this.chores.completeChore('d19_unmask');
@@ -787,22 +822,39 @@ export class DayDirector {
         },
       });
     } else if (d === 20) {
-      this.onSubtitle('Access the Project Minotaur Terminal [E] and trip the Containment Override Panel [E]!');
+      this.onSubtitle('Access the Project Minotaur Terminal [E] in East Wing Lab and trip the Containment Override Panel [E]!');
     } else if (d === 21) {
-      this.entities.spawnSquad(4, -140, 5.2);
-      this.onSubtitle('IT\'S A TRAP! Anomalies are surrounding your squad in the Facility yard!');
-      let kills = 0;
-      const onKill = () => {
-        kills += 1;
-        if (kills >= 4) {
-          this.chores.completeChore('d21_ambush');
-          this.onSubtitle('Barely survived the setup! Get back to the Command Terminal and clock out.');
-        }
+      this.entities.spawnSquad(4, -140, 3.2);
+      const wavePlan = [
+        { variant: 'Standard', zoneId: 'parking', label: 'AMBUSH 1/4: Anomaly closing in from PARKING LOT!' },
+        { variant: 'Armored', zoneId: 'containment', label: 'AMBUSH 2/4: Armored breach in CONTAINMENT WING!' },
+        { variant: 'FireWeak', zoneId: 'warehouse_a', label: 'AMBUSH 3/4: Fire-Weak anomaly stalking WAREHOUSE A! Use Flamethrower!' },
+        { variant: 'Standard', zoneId: 'warehouse_b', label: 'AMBUSH 4/4: Final ambush in WAREHOUSE B!' },
+      ];
+      let waveIdx = 0;
+      const spawnWave = () => {
+        if (gameState.day !== 21 || waveIdx >= wavePlan.length) return;
+        const w = wavePlan[waveIdx];
+        const z = FACILITY_ZONES.find((fz) => fz.id === w.zoneId) || FACILITY_ZONES[7];
+        this.onSubtitle(w.label);
+        this.entities.spawnMutant({
+          variant: w.variant,
+          entryType: 'direct',
+          x: FACILITY_OFFSET_X + z.lx,
+          z: FACILITY_OFFSET_Z + z.lz,
+          onDowned: () => {
+            waveIdx += 1;
+            if (waveIdx >= wavePlan.length) {
+              this.chores.completeChore('d21_ambush');
+              this.onSubtitle('Barely survived the setup! Get back to the Command Terminal and clock out.');
+            } else {
+              this.onSubtitle('Sector clear—another signal incoming on Tactical Map [M]!');
+              setTimeout(spawnWave, 4000);
+            }
+          },
+        });
       };
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -146, z: 16, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: -133, z: 18, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: -140, z: 25, onDowned: onKill });
-      this.entities.spawnMutant({ variant: 'Standard', entryType: 'direct', x: -137, z: 14, onDowned: onKill });
+      spawnWave();
     } else if (d === 22) {
       this.onSubtitle('Evade the roaming anomalies and reach the Armory Wardrobe inside Mile 51!');
       this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 2.5, z: 16, onDowned: () => {} });

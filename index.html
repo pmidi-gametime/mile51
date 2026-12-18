@@ -120,7 +120,7 @@
       <div id="squad-hud" class="hud-panel squad-hud hidden">
         <div class="panel-title">STRIKE SQUAD</div>
         <div id="squad-cmd-label" class="muted-note">MODE: FOLLOW</div>
-        <div class="muted-note">[Z] FOLLOW | [X] SUPPRESS | [B] HOLD</div>
+        <div class="muted-note">[Z] FOLLOW | [X] SUPPRESS | [B] HOLD | [M] MAP</div>
       </div>
 
       <!-- Top Left: Day, Cash, Clock-In, Vitals -->
@@ -297,6 +297,33 @@
           <div class="armory-swap-row">
             <span>WEAPONS ON GUN RACK (CLICK TO TAKE INTO FREE SLOT):</span>
             <div id="gunrack-stored-list" class="owned-chips"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TACTICAL COMMAND MAP MODAL (FACILITY DAYS 16-21) -->
+    <div id="tacmap-modal" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <span>FACILITY TACTICAL COMMAND MAP — <b id="tacmap-selection-label">ALL SQUAD (GROUP)</b></span>
+          <button id="btn-close-tacmap" class="btn-close">ESC / CLOSE</button>
+        </div>
+        <div class="modal-body tacmap-layout">
+          <div class="tacmap-sidebar">
+            <div class="muted-note">1. SELECT COMMANDO OR GROUP:</div>
+            <div id="tacmap-roster" class="tacmap-roster"></div>
+            <hr class="modal-sep" />
+            <div class="muted-note">QUICK SQUAD STANCE:</div>
+            <div class="tacmap-stance-row">
+              <button id="btn-tac-follow" class="btn-secondary">FOLLOW [Z]</button>
+              <button id="btn-tac-suppress" class="btn-secondary">SUPPRESS [X]</button>
+              <button id="btn-tac-hold" class="btn-secondary">HOLD [B]</button>
+            </div>
+            <div class="muted-note" style="margin-top:8px;">2. CLICK ANY ROOM ON MAP TO DISPATCH.</div>
+          </div>
+          <div class="tacmap-canvas-wrap">
+            <canvas id="tacmap-canvas" width="560" height="440"></canvas>
           </div>
         </div>
       </div>

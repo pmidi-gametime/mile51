@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { createLightShaftTexture } from './textures.js?v=12';
 import {
   createAutopsyTable,
   createBagDispenser,
@@ -400,18 +401,18 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
   let flickerStepTimer = 0;
 
   // --- LIGHTING & CEILING FIXTURES ---
-  const ambient = new THREE.AmbientLight(0x2a2621, 0.55);
+  const ambient = new THREE.AmbientLight(0x1b272a, 0.42);
   scene.add(ambient);
-  const moonLight = new THREE.HemisphereLight(0x384a68, 0x16120e, 0.55);
+  const moonLight = new THREE.HemisphereLight(0x29444c, 0x0c0e0e, 0.44);
   scene.add(moonLight);
 
-  const storeLight1 = new THREE.PointLight(0xeef6e0, 1.85, 17);
+  const storeLight1 = new THREE.PointLight(0xffd9a0, 1.95, 16);
   storeLight1.position.set(0.5, 2.9, 3.2);
   storeLight1.castShadow = true;
   storeLight1.shadow.mapSize.set(512, 512);
   storeLight1.shadow.bias = -0.003;
 
-  const storeLight2 = new THREE.PointLight(0xeef6e0, 1.75, 17);
+  const storeLight2 = new THREE.PointLight(0xb8e6d8, 1.65, 16);
   storeLight2.position.set(3.5, 2.9, -2.0);
   storeLight2.castShadow = true;
   storeLight2.shadow.mapSize.set(512, 512);
@@ -461,6 +462,47 @@ export function buildWorld(scene, tex, onWorldMsg = null) {
   const neonLight = new THREE.PointLight(0xff2a2a, 0.7, 5);
   neonLight.position.set(5.6, 2.0, 5.4);
   scene.add(neonLight);
+
+  // Dark Baseboard Trim along store perimeter walls for grounded contact shadows
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x141718, roughness: 0.9 });
+  addBox(12.0, 0.14, 0.06, 2.0, 0.07, -5.85, trimMat, false, 'decor');
+  addBox(0.06, 0.14, 11.7, 7.85, 0.07, 0.0, trimMat, false, 'decor');
+  addBox(0.06, 0.14, 11.7, -3.86, 0.07, 0.0, trimMat, false, 'decor');
+
+  // Volumetric Light Shafts through storefront windows & overhead fixtures
+  const shaftTex = createLightShaftTexture();
+  const winShaftMat = new THREE.MeshBasicMaterial({
+    map: shaftTex,
+    color: 0x8ad8e0,
+    transparent: true,
+    opacity: 0.24,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const wx of [-0.3, 5.6]) {
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.6), winShaftMat);
+    beam.position.set(wx, 1.45, 4.75);
+    beam.rotation.x = -0.52;
+    scene.add(beam);
+  }
+  const ceilShaftMat = new THREE.MeshBasicMaterial({
+    map: shaftTex,
+    color: 0xffe4b8,
+    transparent: true,
+    opacity: 0.14,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const [cx, cz] of [[0.5, 3.2], [3.5, -2.0]]) {
+    const cBeam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.9), ceilShaftMat);
+    cBeam.position.set(cx, 1.75, cz);
+    scene.add(cBeam);
+    const cBeamCross = cBeam.clone();
+    cBeamCross.rotation.y = Math.PI / 2;
+    scene.add(cBeamCross);
+  }
 
   // Ambient Floating Dust Motes inside store
   const dustCount = 90;

@@ -18,7 +18,7 @@ function toTex(canvas, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-function loadTileTexture(url, repeatX, repeatY, fallbackCanvas) {
+function loadTileTexture(url, repeatX, repeatY, fallbackCanvas, postProcess = null) {
   const tex = toTex(fallbackCanvas, repeatX, repeatY);
   const img = new Image();
   img.onload = () => {
@@ -26,6 +26,7 @@ function loadTileTexture(url, repeatX, repeatY, fallbackCanvas) {
     fallbackCanvas.width = 256;
     fallbackCanvas.height = 256;
     ctx.drawImage(img, 0, 0, 256, 256);
+    if (postProcess) postProcess(ctx, 256, 256);
     tex.needsUpdate = true;
   };
   img.src = url;
@@ -238,9 +239,76 @@ export function createTextures() {
     bmCtx.fillRect(30 + Math.random() * 68, 30 + Math.random() * 68, 4, 2);
   }
 
+  // 15. Facility bunker wall (stained concrete panels with vertical contact AO)
+  const facWallC = makeCanvas(256, 256);
+  const fwCtx = facWallC.getContext('2d');
+  fwCtx.fillStyle = '#3c464a';
+  fwCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 650; i++) {
+    fwCtx.fillStyle = i % 2 === 0 ? 'rgba(18, 28, 30, 0.2)' : 'rgba(120, 145, 148, 0.08)';
+    fwCtx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 6, 4 + Math.random() * 6);
+  }
+  fwCtx.strokeStyle = 'rgba(14, 20, 22, 0.72)';
+  fwCtx.lineWidth = 3;
+  for (let x = 0; x <= 256; x += 64) {
+    fwCtx.beginPath();
+    fwCtx.moveTo(x, 0);
+    fwCtx.lineTo(x, 256);
+    fwCtx.stroke();
+  }
+  fwCtx.strokeStyle = 'rgba(16, 22, 24, 0.55)';
+  fwCtx.lineWidth = 2;
+  fwCtx.beginPath();
+  fwCtx.moveTo(0, 128);
+  fwCtx.lineTo(256, 128);
+  fwCtx.stroke();
+  const fwTopAO = fwCtx.createLinearGradient(0, 0, 0, 56);
+  fwTopAO.addColorStop(0, 'rgba(6, 12, 14, 0.72)');
+  fwTopAO.addColorStop(1, 'rgba(6, 12, 14, 0)');
+  fwCtx.fillStyle = fwTopAO;
+  fwCtx.fillRect(0, 0, 256, 56);
+  const fwBotAO = fwCtx.createLinearGradient(0, 184, 0, 256);
+  fwBotAO.addColorStop(0, 'rgba(6, 12, 14, 0)');
+  fwBotAO.addColorStop(1, 'rgba(6, 12, 14, 0.8)');
+  fwCtx.fillStyle = fwBotAO;
+  fwCtx.fillRect(0, 184, 256, 72);
+
+  // 16. Facility worn industrial concrete floor
+  const facFloorC = makeCanvas(256, 256);
+  const ffCtx = facFloorC.getContext('2d');
+  ffCtx.fillStyle = '#2d3337';
+  ffCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+    ffCtx.fillStyle = i % 3 === 0 ? 'rgba(14, 18, 20, 0.25)' : 'rgba(90, 102, 108, 0.08)';
+    ffCtx.fillRect(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 7, 3 + Math.random() * 7);
+  }
+  ffCtx.strokeStyle = 'rgba(15, 19, 21, 0.65)';
+  ffCtx.lineWidth = 2;
+  for (let x = 0; x <= 256; x += 64) {
+    ffCtx.beginPath();
+    ffCtx.moveTo(x, 0);
+    ffCtx.lineTo(x, 256);
+    ffCtx.stroke();
+    ffCtx.beginPath();
+    ffCtx.moveTo(0, x);
+    ffCtx.lineTo(256, x);
+    ffCtx.stroke();
+  }
+
   return {
     floor: loadTileTexture('assets/textures/floor_linoleum.jpg', 5, 4, floorC),
-    wall: loadTileTexture('assets/textures/wall_cinderblock.jpg', 3, 1, wallC),
+    wall: loadTileTexture('assets/textures/wall_cinderblock.jpg', 3, 1, wallC, (ctx, w, h) => {
+      const topAO = ctx.createLinearGradient(0, 0, 0, 52);
+      topAO.addColorStop(0, 'rgba(8, 12, 14, 0.68)');
+      topAO.addColorStop(1, 'rgba(8, 12, 14, 0)');
+      ctx.fillStyle = topAO;
+      ctx.fillRect(0, 0, w, 52);
+      const botAO = ctx.createLinearGradient(0, h - 64, 0, h);
+      botAO.addColorStop(0, 'rgba(8, 12, 14, 0)');
+      botAO.addColorStop(1, 'rgba(8, 12, 14, 0.78)');
+      ctx.fillStyle = botAO;
+      ctx.fillRect(0, h - 64, w, 64);
+    }),
     ceiling: toTex(ceilC, 6, 6),
     vent: toTex(ventC, 1, 1),
     shelf: loadTileTexture('assets/textures/shelf_products.jpg', 3, 1, shelfC),
@@ -253,6 +321,8 @@ export function createTextures() {
     bathMess: toTex(bathMessC, 1, 1),
     neonOpen: toTex(neonC, 1, 1),
     floorGrime: toTex(grimeC, 1, 1),
+    facilityWall: toTex(facWallC, 3, 1),
+    facilityFloor: toTex(facFloorC, 10, 10),
   };
 }
 
@@ -682,6 +752,68 @@ export function createFlameSpriteTexture() {
   ctx.closePath();
   ctx.fill();
 
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createLightShaftTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 256);
+
+  const vGrad = ctx.createLinearGradient(0, 0, 0, 256);
+  vGrad.addColorStop(0, 'rgba(170, 235, 240, 0.34)');
+  vGrad.addColorStop(0.55, 'rgba(140, 215, 225, 0.14)');
+  vGrad.addColorStop(1, 'rgba(100, 190, 200, 0)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Soft horizontal feathering + subtle slat streaks
+  ctx.globalCompositeOperation = 'destination-in';
+  const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
+  hGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  hGrad.addColorStop(0.22, 'rgba(255,255,255,0.85)');
+  hGrad.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+  hGrad.addColorStop(0.72, 'rgba(255,255,255,0.92)');
+  hGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createWallSignTexture(title, subtitle = '', accentColor = '#e6a23c') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#111619';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 88);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(10, 10, 236, 8);
+  ctx.fillStyle = '#e7ece8';
+  ctx.font = 'bold 24px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 128, subtitle ? 44 : 54);
+  if (subtitle) {
+    ctx.fillStyle = '#9db0b5';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(subtitle, 128, 72);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
