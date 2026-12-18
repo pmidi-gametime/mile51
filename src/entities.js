@@ -635,7 +635,7 @@ export class EntityManager {
     return ent;
   }
 
-  spawnMutant({ variant = 'Standard', entryType = 'front_door', x = 0.8, z = 4.2, onDowned = null }) {
+  spawnMutant({ variant = 'Standard', entryType = 'front_door', x = 0.8, z = 4.2, onDowned = null, stalkPortals = 0 }) {
     const isArmored = variant === 'Armored';
     const isFireWeak = variant === 'FireWeak';
     const isVentLurker = variant === 'VentLurker';
@@ -716,7 +716,7 @@ export class EntityManager {
       aiPhase: isMinotaur ? 'patrol' : 'stalk',
       aiTimer: 1.6 + Math.random() * 1.2,
       teleportCooldown: 0,
-      stalkPortals: opts.stalkPortals || 0,
+      stalkPortals,
       targetType: 'player',
       lastPos: group.position.clone(),
       stuckTimer: 0,
@@ -795,7 +795,7 @@ export class EntityManager {
       0,
       FACILITY_OFFSET_Z + zone.lz + (Math.random() - 0.5) * 3.0
     );
-    this.findClearSpot(dest, 0.45);
+    this.snapToOpenFloor(dest, 0.45);
     t.assignedPos = dest;
     t.navPath = findFacilityPath(t.mesh.position.x, t.mesh.position.z, dest.x, dest.z);
     t.stuckTimer = 0;
