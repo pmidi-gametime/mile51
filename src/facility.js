@@ -11,8 +11,8 @@ export const FACILITY_ZONES = [
   { id: 'east_lab', name: 'EAST WING LAB', shortName: 'EAST LAB', lx: 16, lz: -7, minX: 8, maxX: 24, minZ: -14, maxZ: 0 },
   { id: 'containment', name: 'CONTAINMENT WING', shortName: 'CONTAINMENT', lx: -15, lz: -2, minX: -24, maxX: -8, minZ: -14, maxZ: 8 },
   { id: 'corridor', name: 'NORTH CORRIDOR', shortName: 'N CORRIDOR', lx: 0, lz: -10, minX: -8, maxX: 8, minZ: -14, maxZ: -6 },
-  { id: 'warehouse_a', name: 'WAREHOUSE A (WEST)', shortName: 'WAREHOUSE A', lx: -20, lz: -28, minX: -46, maxX: 0, minZ: -42, maxZ: -14 },
-  { id: 'warehouse_b', name: 'WAREHOUSE B (EAST)', shortName: 'WAREHOUSE B', lx: 20, lz: -28, minX: 0, maxX: 46, minZ: -42, maxZ: -14 },
+  { id: 'warehouse_a', name: 'WAREHOUSE A (WEST)', shortName: 'WAREHOUSE A', lx: -17.5, lz: -25.0, minX: -46, maxX: 0, minZ: -42, maxZ: -14 },
+  { id: 'warehouse_b', name: 'WAREHOUSE B (EAST)', shortName: 'WAREHOUSE B', lx: 17.5, lz: -25.0, minX: 0, maxX: 46, minZ: -42, maxZ: -14 },
   { id: 'parking', name: 'PARKING LOT & VAN', shortName: 'PARKING LOT', lx: 0, lz: 19, minX: -24, maxX: 24, minZ: 8, maxZ: 34 },
 ];
 
@@ -30,6 +30,133 @@ export function getFacilityZoneAt(wx, wz) {
     if (lx >= z.minX && lx <= z.maxX && lz >= z.minZ && lz <= z.maxZ) return z;
   }
   return FACILITY_ZONES[7]; // default parking
+}
+
+export const FACILITY_NAV_NODES = {
+  // Command Room
+  cmd_center: { lx: 0, lz: 0.5, zone: 'command', links: ['cmd_south', 'cmd_west', 'cmd_east', 'cmd_north'] },
+  cmd_south: { lx: 0, lz: 6.2, zone: 'command', links: ['cmd_center', 'cmd_east', 'door_blast'] },
+  cmd_west: { lx: -5.5, lz: 0.5, zone: 'command', links: ['cmd_center', 'door_cmd_contain'] },
+  cmd_east: { lx: 5.5, lz: 4.0, zone: 'command', links: ['cmd_center', 'cmd_south', 'door_cmd_armory'] },
+  cmd_north: { lx: 0, lz: -4.0, zone: 'command', links: ['cmd_center', 'door_cmd_corr'] },
+  // Parking Lot
+  door_blast: { lx: 0, lz: 8.0, zone: 'parking', links: ['cmd_south', 'parking_north'] },
+  parking_north: { lx: 0, lz: 11.5, zone: 'parking', links: ['door_blast', 'parking_center'] },
+  parking_center: { lx: 0, lz: 19.0, zone: 'parking', links: ['parking_north'] },
+  // North Corridor
+  door_cmd_corr: { lx: 0, lz: -6.0, zone: 'corridor', links: ['cmd_north', 'corr_center'] },
+  corr_center: { lx: 0, lz: -9.5, zone: 'corridor', links: ['door_cmd_corr', 'corr_west', 'corr_east'] },
+  corr_west: { lx: -5.0, lz: -9.5, zone: 'corridor', links: ['corr_center', 'door_corr_contain', 'wh_door_a2'] },
+  corr_east: { lx: 5.0, lz: -9.5, zone: 'corridor', links: ['corr_center', 'door_corr_lab', 'wh_door_b1'] },
+  // Containment Wing
+  door_cmd_contain: { lx: -8.0, lz: 0.0, zone: 'containment', links: ['cmd_west', 'contain_south'] },
+  contain_south: { lx: -13.0, lz: 0.0, zone: 'containment', links: ['door_cmd_contain', 'contain_mid'] },
+  contain_mid: { lx: -14.5, lz: -4.5, zone: 'containment', links: ['contain_south', 'contain_north'] },
+  contain_north: { lx: -14.5, lz: -9.0, zone: 'containment', links: ['contain_mid', 'door_corr_contain', 'contain_wh'] },
+  door_corr_contain: { lx: -8.0, lz: -9.0, zone: 'containment', links: ['corr_west', 'contain_north'] },
+  contain_wh: { lx: -17.5, lz: -11.5, zone: 'containment', links: ['contain_north', 'wh_door_a1'] },
+  // Armory Bay
+  door_cmd_armory: { lx: 8.0, lz: 4.0, zone: 'armory', links: ['cmd_east', 'armory_center'] },
+  armory_center: { lx: 13.5, lz: 4.0, zone: 'armory', links: ['door_cmd_armory', 'door_armory_lab'] },
+  // East Wing Lab
+  door_armory_lab: { lx: 14.0, lz: 0.0, zone: 'east_lab', links: ['armory_center', 'lab_south'] },
+  lab_south: { lx: 14.0, lz: -3.5, zone: 'east_lab', links: ['door_armory_lab', 'lab_center'] },
+  lab_center: { lx: 14.5, lz: -9.0, zone: 'east_lab', links: ['lab_south', 'door_corr_lab', 'lab_wh'] },
+  door_corr_lab: { lx: 8.0, lz: -9.0, zone: 'east_lab', links: ['corr_east', 'lab_center'] },
+  lab_wh: { lx: 17.5, lz: -11.5, zone: 'east_lab', links: ['lab_center', 'wh_door_b2'] },
+  // Warehouse A (isolated from Warehouse B by lx = 0 solid wall)
+  wh_door_a2: { lx: -5.0, lz: -14.0, zone: 'warehouse_a', links: ['corr_west', 'wha_east_entry'] },
+  wh_door_a1: { lx: -17.5, lz: -14.0, zone: 'warehouse_a', links: ['contain_wh', 'wha_west_entry'] },
+  wha_east_entry: { lx: -5.0, lz: -16.5, zone: 'warehouse_a', links: ['wh_door_a2', 'wha_west_entry', 'wha_east_lane'] },
+  wha_west_entry: { lx: -17.5, lz: -16.5, zone: 'warehouse_a', links: ['wh_door_a1', 'wha_east_entry', 'wha_center'] },
+  wha_east_lane: { lx: -5.0, lz: -23.0, zone: 'warehouse_a', links: ['wha_east_entry', 'wha_center'] },
+  wha_center: { lx: -17.5, lz: -25.0, zone: 'warehouse_a', links: ['wha_west_entry', 'wha_east_lane', 'wha_mid_s'] },
+  wha_mid_s: { lx: -15.5, lz: -31.5, zone: 'warehouse_a', links: ['wha_center', 'wha_deep'] },
+  wha_deep: { lx: -22.5, lz: -38.5, zone: 'warehouse_a', links: ['wha_mid_s'] },
+  // Warehouse B (isolated from Warehouse A by lx = 0 solid wall)
+  wh_door_b1: { lx: 5.0, lz: -14.0, zone: 'warehouse_b', links: ['corr_east', 'whb_west_entry'] },
+  wh_door_b2: { lx: 17.5, lz: -14.0, zone: 'warehouse_b', links: ['lab_wh', 'whb_east_entry'] },
+  whb_west_entry: { lx: 5.0, lz: -16.5, zone: 'warehouse_b', links: ['wh_door_b1', 'whb_east_entry', 'whb_west_lane'] },
+  whb_east_entry: { lx: 17.5, lz: -16.5, zone: 'warehouse_b', links: ['wh_door_b2', 'whb_west_entry', 'whb_center'] },
+  whb_west_lane: { lx: 5.0, lz: -23.0, zone: 'warehouse_b', links: ['whb_west_entry', 'whb_center'] },
+  whb_center: { lx: 17.5, lz: -25.0, zone: 'warehouse_b', links: ['whb_east_entry', 'whb_west_lane', 'whb_mid_s'] },
+  whb_mid_s: { lx: 15.5, lz: -31.5, zone: 'warehouse_b', links: ['whb_center', 'whb_deep'] },
+  whb_deep: { lx: 22.5, lz: -38.5, zone: 'warehouse_b', links: ['whb_mid_s'] },
+};
+
+export function findFacilityPath(startWx, startWz, endWx, endWz) {
+  const startZone = getFacilityZoneAt(startWx, startWz);
+  const endZone = getFacilityZoneAt(endWx, endWz);
+  if (startZone.id === endZone.id && Math.hypot(endWx - startWx, endWz - startWz) < 6.0) {
+    return [new THREE.Vector3(endWx, 0, endWz)];
+  }
+  const sLx = startWx - FACILITY_OFFSET_X;
+  const sLz = startWz - FACILITY_OFFSET_Z;
+  const eLx = endWx - FACILITY_OFFSET_X;
+  const eLz = endWz - FACILITY_OFFSET_Z;
+  const entries = Object.entries(FACILITY_NAV_NODES);
+
+  const pickClosestNode = (lx, lz, zoneId) => {
+    const zoneMatches = entries.filter(([, n]) => n.zone === zoneId);
+    const pool = zoneMatches.length > 0 ? zoneMatches : entries;
+    let bestId = pool[0][0];
+    let bestD = Infinity;
+    for (const [id, n] of pool) {
+      const d = Math.hypot(n.lx - lx, n.lz - lz);
+      if (d < bestD) {
+        bestD = d;
+        bestId = id;
+      }
+    }
+    return bestId;
+  };
+
+  const startId = pickClosestNode(sLx, sLz, startZone.id);
+  const endId = pickClosestNode(eLx, eLz, endZone.id);
+
+  // Dijkstra shortest path by Euclidean distance
+  const dist = {};
+  const prev = {};
+  const unvisited = new Set(Object.keys(FACILITY_NAV_NODES));
+  for (const id of unvisited) dist[id] = Infinity;
+  dist[startId] = 0;
+
+  while (unvisited.size > 0) {
+    let u = null;
+    let minD = Infinity;
+    for (const id of unvisited) {
+      if (dist[id] < minD) {
+        minD = dist[id];
+        u = id;
+      }
+    }
+    if (!u || u === endId || minD === Infinity) break;
+    unvisited.delete(u);
+    const uNode = FACILITY_NAV_NODES[u];
+    for (const v of uNode.links) {
+      if (!unvisited.has(v)) continue;
+      const vNode = FACILITY_NAV_NODES[v];
+      const alt = dist[u] + Math.hypot(vNode.lx - uNode.lx, vNode.lz - uNode.lz);
+      if (alt < dist[v]) {
+        dist[v] = alt;
+        prev[v] = u;
+      }
+    }
+  }
+
+  const nodeIds = [];
+  let cur = endId;
+  while (cur) {
+    nodeIds.unshift(cur);
+    if (cur === startId) break;
+    cur = prev[cur];
+  }
+  const waypoints = nodeIds.map((id) => {
+    const n = FACILITY_NAV_NODES[id];
+    return new THREE.Vector3(FACILITY_OFFSET_X + n.lx, 0, FACILITY_OFFSET_Z + n.lz);
+  });
+  waypoints.push(new THREE.Vector3(endWx, 0, endWz));
+  return waypoints;
 }
 
 export function buildFacility(scene, tex) {
@@ -182,6 +309,8 @@ export function buildFacility(scene, tex) {
       id,
       roomId,
       labelName,
+      wx: FACILITY_OFFSET_X + lx,
+      wz: FACILITY_OFFSET_Z + lz,
       dLeft,
       dRight,
       halfW,
@@ -665,8 +794,24 @@ export function buildFacility(scene, tex) {
     onDoorOpenedCb = fn;
   }
 
-  function updateDoors(dt = 0.016) {
+  function updateDoors(dt = 0.016, troopers = []) {
     for (const d of slidingDoors) {
+      if (troopers && troopers.length > 0) {
+        const trooperNear = troopers.some(
+          (t) => t.state !== 'dead' && Math.hypot(t.mesh.position.x - d.wx, t.mesh.position.z - d.wz) < 2.8
+        );
+        if (trooperNear) {
+          if (!d.targetOpen) {
+            setDoorOpen(d, true);
+            sound.doorSlide();
+            if (d.roomId && onDoorOpenedCb) {
+              onDoorOpenedCb(d.roomId);
+            }
+          } else {
+            d.openTimer = Math.max(d.openTimer, d.autoCloseSec);
+          }
+        }
+      }
       if (d.targetOpen && d.autoCloseSec > 0 && d.openAmt > 0.75) {
         d.openTimer -= dt;
         if (d.openTimer <= 0) {

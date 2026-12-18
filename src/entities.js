@@ -3,7 +3,7 @@ import { sound } from './audio.js';
 import { addCash, applyDamageToPlayer, createBaggedSpecimenItem, gameState } from './state.js';
 import { COUNTER_ITEM_TYPES } from './props.js';
 import { loadSpriteTexture, createCommandoSpriteTexture } from './textures.js?v=12';
-import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES } from './facility.js?v=2';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES, findFacilityPath, getFacilityZoneAt } from './facility.js?v=3';
 
 export const USE_CUSTOMER_SPRITES = true;
 
@@ -752,8 +752,8 @@ export class EntityManager {
     }
   }
 
-  spawnSquad(count = 4, baseX = 0, baseZ = 5.2) {
-    const offsets = [[-1.5, 1.5], [1.5, 1.5], [-2.2, 3.0], [2.2, 3.0]];
+  spawnSquad(count = 4, baseX = -140, baseZ = 1.0) {
+    const offsets = [[-2.2, 0.2], [2.2, 0.2], [-2.2, 1.8], [2.2, 1.8]];
     for (let i = 0; i < count; i++) {
       const spriteObj = makeBillboardGroup(SPRITE_TEXTURES.commando, 1.15, 1.85);
       const [ox, oz] = offsets[i % offsets.length];
@@ -773,6 +773,9 @@ export class EntityManager {
         hitFlashTimer: 0,
         assignedZoneId: null,
         assignedPos: null,
+        navPath: [],
+        navRepathTimer: 0,
+        stuckTimer: 0,
         walkCycle: 0,
         offsetX: ox,
         offsetZ: oz,
@@ -787,11 +790,15 @@ export class EntityManager {
     const t = this.entities.find((e) => e.id === trooperId && e.kind === 'trooper' && e.state !== 'dead');
     if (!t || !zone) return false;
     t.assignedZoneId = zone.id;
-    t.assignedPos = new THREE.Vector3(
+    const dest = new THREE.Vector3(
       FACILITY_OFFSET_X + zone.lx + (Math.random() - 0.5) * 3.0,
       0,
       FACILITY_OFFSET_Z + zone.lz + (Math.random() - 0.5) * 3.0
     );
+    this.findClearSpot(dest, 0.45);
+    t.assignedPos = dest;
+    t.navPath = findFacilityPath(t.mesh.position.x, t.mesh.position.z, dest.x, dest.z);
+    t.stuckTimer = 0;
     return true;
   }
 
@@ -809,6 +816,8 @@ export class EntityManager {
       if (e.kind === 'trooper') {
         e.assignedZoneId = null;
         e.assignedPos = null;
+        e.navPath = [];
+        e.stuckTimer = 0;
       }
     }
   }
@@ -1441,19 +1450,58 @@ export class EntityManager {
             e.standPlane.material.needsUpdate = true;
           }
         } else {
-          const targetX = e.assignedPos ? e.assignedPos.x : playerPos.x + (e.offsetX || 0);
-          const targetZ = e.assignedPos ? e.assignedPos.z : playerPos.z + (e.offsetZ || 0);
-          const dx = targetX - e.mesh.position.x;
-          const dz = targetZ - e.mesh.position.z;
+          const goalX = e.assignedPos ? e.assignedPos.x : playerPos.x + (e.offsetX || 0) * 0.65;
+          const goalZ = e.assignedPos ? e.assignedPos.z : playerPos.z + (e.offsetZ || 0) * 0.65;
+          const inFacility = e.mesh.position.x < -60;
+
+          if (inFacility) {
+            if (!e.assignedPos) {
+              e.navRepathTimer = (e.navRepathTimer || 0) - dt;
+              if (e.navRepathTimer <= 0) {
+                const tZone = getFacilityZoneAt(e.mesh.position.x, e.mesh.position.z);
+                const pZone = getFacilityZoneAt(playerPos.x, playerPos.z);
+                const goalDist = Math.hypot(goalX - e.mesh.position.x, goalZ - e.mesh.position.z);
+                if (tZone.id !== pZone.id || goalDist > 4.5) {
+                  e.navPath = findFacilityPath(e.mesh.position.x, e.mesh.position.z, goalX, goalZ);
+                } else {
+                  e.navPath = [];
+                }
+                e.navRepathTimer = 0.75;
+              }
+            } else if ((!e.navPath || e.navPath.length === 0) && Math.hypot(goalX - e.mesh.position.x, goalZ - e.mesh.position.z) > 1.2) {
+              e.navPath = findFacilityPath(e.mesh.position.x, e.mesh.position.z, goalX, goalZ);
+            }
+          }
+
+          while (e.navPath && e.navPath.length > 1 && Math.hypot(e.navPath[0].x - e.mesh.position.x, e.navPath[0].z - e.mesh.position.z) < 0.85) {
+            e.navPath.shift();
+          }
+
+          const wp = (e.navPath && e.navPath.length > 0) ? e.navPath[0] : { x: goalX, z: goalZ };
+          const dx = wp.x - e.mesh.position.x;
+          const dz = wp.z - e.mesh.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist > 0.85) {
-            const spd = e.assignedPos ? 4.3 : (dist > 5 ? 5.2 : 3.6);
+          const stopDist = (e.navPath && e.navPath.length > 1) ? 0.55 : 0.85;
+          if (dist > stopDist) {
+            const spd = e.assignedPos ? 4.3 : (dist > 5 ? 5.2 : 3.8);
             const prevX = e.mesh.position.x;
             const prevZ = e.mesh.position.z;
-            this.moveEntityWithCollision(e, (dx / dist) * spd * dt, (dz / dist) * spd * dt, 0.3);
+            this.moveEntityWithCollision(e, (dx / dist) * spd * dt, (dz / dist) * spd * dt, 0.28);
             const movedX = e.mesh.position.x - prevX;
             const movedZ = e.mesh.position.z - prevZ;
             const movedLen = Math.hypot(movedX, movedZ);
+            if (movedLen < 0.002) {
+              e.stuckTimer = (e.stuckTimer || 0) + dt;
+              // Sidestep around crate/doorway corners
+              const sideSign = ((Math.floor((e.stuckTimer || 0) * 2) % 2 === 0) ? 1 : -1);
+              this.moveEntityWithCollision(e, (-dz / dist) * spd * 0.7 * dt * sideSign, (dx / dist) * spd * 0.7 * dt * sideSign, 0.26);
+              if (e.stuckTimer > 1.2 && inFacility) {
+                e.navPath = findFacilityPath(e.mesh.position.x, e.mesh.position.z, goalX, goalZ);
+                e.stuckTimer = 0;
+              }
+            } else {
+              e.stuckTimer = 0;
+            }
             if (e.standPlane && e.frontTex && e.backTex && movedLen > 0.0005) {
               const toPx = playerPos.x - e.mesh.position.x;
               const toPz = playerPos.z - e.mesh.position.z;
@@ -1467,6 +1515,7 @@ export class EntityManager {
             e.walkCycle = (e.walkCycle || 0) + dt * 9;
             e.mesh.position.y = Math.abs(Math.sin(e.walkCycle)) * 0.06;
           } else {
+            if (e.navPath && e.navPath.length > 0) e.navPath.shift();
             e.mesh.position.y = 0;
             if (e.standPlane && e.frontTex && e.standPlane.material.map !== e.frontTex) {
               e.standPlane.material.map = e.frontTex;

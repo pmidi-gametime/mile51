@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { createCounterItem } from './props.js';
 import { addCash, createWeaponItem, gameState, giveItemToFreeSlot } from './state.js';
-import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js?v=2';
+import { FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_ZONES } from './facility.js?v=3';
 
 export class DayDirector {
   constructor(world, entities, chores, onSubtitle, onDialogue = null, onCleanerCutscene = null) {
@@ -181,6 +181,7 @@ export class DayDirector {
     gameState.dayLedger = [];
     gameState.powerOut = false;
     gameState.inVehicle = false;
+    gameState.squadCommand = 'follow';
     this.entities.clear();
     this.world.meshes.bloodMess.visible = false;
     this.world.setStorePower(true);
@@ -749,7 +750,7 @@ export class DayDirector {
         setTimeout(spawnTransformedBoss, 3200);
       }
     } else if (d === 16) {
-      this.entities.spawnSquad(4, -140, 3.2);
+      this.entities.spawnSquad(4, -140, 1.0);
       const wavePlan = [
         { variant: 'Standard', zoneId: 'warehouse_a', label: 'MOTION SENSOR: Movement detected in WAREHOUSE A. Check Tactical Map [M].' },
         { variant: 'Standard', zoneId: 'containment', label: 'MOTION SENSOR: Movement detected in CONTAINMENT WING.' },
@@ -780,7 +781,7 @@ export class DayDirector {
       };
       spawnWave();
     } else if (d === 17) {
-      this.entities.spawnSquad(4, -140, 3.2);
+      this.entities.spawnSquad(4, -140, 1.0);
       const wavePlan = [
         { zoneId: 'parking', label: 'MOTION SENSOR: Signal near PARKING LOT. Use Heat Visor [V] & Map [M].' },
         { zoneId: 'warehouse_a', label: 'MOTION SENSOR: Signal inside WAREHOUSE A.' },
@@ -813,7 +814,7 @@ export class DayDirector {
       };
       spawnWave();
     } else if (d === 18) {
-      this.entities.spawnSquad(4, -140, 3.2);
+      this.entities.spawnSquad(4, -140, 1.0);
       this.onSubtitle('PERIMETER ALERT: Breach in the PARKING LOT! Check Tactical Map [M].');
       this.entities.spawnMutant({
         variant: 'Boss',
@@ -826,6 +827,7 @@ export class DayDirector {
         },
       });
     } else if (d === 19) {
+      this.entities.spawnSquad(4, -140, 1.0);
       this.onSubtitle('ALERT: Containment Wing cell door open. Investigate West Wing.');
       this.entities.spawnMutant({
         variant: 'Boss',
@@ -846,10 +848,11 @@ export class DayDirector {
         },
       });
     } else if (d === 20) {
+      this.entities.spawnSquad(4, -140, 1.0);
       this.onSubtitle('Access the Project Minotaur Terminal [E] in East Wing Lab and trip the Containment Override Panel [E]!');
     } else if (d === 21) {
       sound.playVoice('day21_officials', 1.0);
-      this.entities.spawnSquad(4, -140, 3.2);
+      this.entities.spawnSquad(4, -140, 1.0);
       const wavePlan = [
         { variant: 'Standard', zoneId: 'parking', label: 'ALERT: Movement in PARKING LOT!' },
         { variant: 'Armored', zoneId: 'containment', label: 'ALERT: Movement in CONTAINMENT WING!' },

@@ -32,7 +32,7 @@ import { createTextures } from './textures.js?v=12';
 import { UIController } from './ui.js?v=4';
 import { buildWorld } from './world.js?v=12';
 import { buildMaze } from './maze.js';
-import { buildFacility, FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES, getFacilityZoneAt } from './facility.js?v=2';
+import { buildFacility, FACILITY_OFFSET_X, FACILITY_OFFSET_Z, FACILITY_SIDE_ROOMS, FACILITY_ZONES, getFacilityZoneAt } from './facility.js?v=3';
 
 const canvas = document.getElementById('webgl-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -1855,7 +1855,8 @@ function animate(now) {
     world.updateDoors(dt, doorActors, gameState.day, gameState.freezerUnlocked);
   }
   if (facility.group.visible) {
-    facility.updateDoors(dt);
+    const livingTroopers = entities.entities.filter((e) => e.kind === 'trooper' && e.state !== 'dead');
+    facility.updateDoors(dt, livingTroopers);
   }
 
   renderer.render(scene, camera);
