@@ -472,16 +472,7 @@ export class DayDirector {
     }
     this.chores.addChore('bag_specimen', 'Bag specimen (bag under counter)');
     this.chores.addChore('call_cleaner', 'Call Cleaner (555-0151)');
-    this.showBriefing(
-      'SPECIMEN CONTAINMENT',
-      'SPECIMEN DOWNED',
-      `<p>You put the anomaly down!</p>
-      <ul>
-        <li>Grab a <b>Specimen Bag</b> from under the counter <b>[E]</b> (uses 1 inventory slot).</li>
-        <li>Walk up to the downed pile on the floor and press <b>[E]</b> to bag it.</li>
-        <li>Store it in the <b>Walk-In Freezer (NW room)</b> or use the Wall Phone to <b>Call Cleaner (555-0151)</b> (1 call per day).</li>
-      </ul>`
-    );
+    this.onSubtitle('Specimen downed! Bag it [E] and store in Walk-In Freezer or call Cleaner (555-0151).');
   }
 
   onSpecimenBagged() {

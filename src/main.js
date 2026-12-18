@@ -585,6 +585,7 @@ function beginDayPlay(dayNum) {
   }
   maze.group.visible = dayNum === 25;
   facility.group.visible = isFacilityDay;
+  if (isFacilityDay) facility.updateLighting(false, 0);
   if (dayNum === 25) {
     world.colliders.push(...maze.colliders);
   } else if (isFacilityDay) {
@@ -663,6 +664,7 @@ function startDayWalkIn(dayNum) {
   cutsceneChimePlayed = false;
   const isFacility = dayNum >= 16 && dayNum <= 21;
   facility.group.visible = isFacility;
+  if (isFacility) facility.updateLighting(false, 0);
   maze.group.visible = false;
   player.exitLock();
   ui.el.titleScreen.classList.add('hidden');
@@ -1539,6 +1541,9 @@ function animate(now) {
     const hasActiveMonster = entities.entities.some(
       (e) => e.kind === 'mutant' && (e.state === 'active' || e.state === 'staggered')
     );
+    if (gameState.day >= 16 && gameState.day <= 21) {
+      facility.updateLighting(hasActiveMonster, dt);
+    }
     if (hasActiveMonster && !monsterBlackoutActive) {
       monsterBlackoutActive = true;
       world.setStorePower(false);

@@ -173,8 +173,10 @@ export function buildFacility(scene, tex) {
   addPart(5.6, 0.14, 0.08, 5.1, 0.07, -5.8, baseMat, false);
 
   // --- LIGHTING & VOLUMETRIC LIGHT SHAFTS ---
-  const facAmb = new THREE.AmbientLight(0x1b272a, 0.48);
+  const facAmb = new THREE.AmbientLight(0x88b4be, 1.35);
   group.add(facAmb);
+  const facHemi = new THREE.HemisphereLight(0xdff4ff, 0x4b585c, 0.9);
+  group.add(facHemi);
 
   const shaftTex = createLightShaftTexture();
   const shaftMat = new THREE.MeshBasicMaterial({
@@ -188,24 +190,27 @@ export function buildFacility(scene, tex) {
   });
 
   const lightSpots = [
-    [0, 1.5, 0xc8f0ff, 1.8, 18],
-    [0, -10, 0x9be2ec, 1.5, 16],
-    [14, 4, 0xffe2ad, 1.5, 14],
-    [16, -7, 0xbbe8ff, 1.6, 16],
-    [-16, -3, 0xff9f9f, 1.3, 16],
-    [-22, -22, 0xa8d8e0, 1.8, 22],
-    [22, -22, 0xa8d8e0, 1.8, 22],
+    [0, 1.5, 0xe2f8ff, 3.8, 32],
+    [0, -10, 0xb8f0f6, 3.5, 30],
+    [14, 4, 0xffe8bd, 3.4, 28],
+    [16, -7, 0xd0f0ff, 3.6, 30],
+    [-16, -3, 0xffc6c6, 3.0, 28],
+    [-22, -22, 0xc8eef5, 4.2, 36],
+    [22, -22, 0xc8eef5, 4.2, 36],
   ];
+  const facLights = [];
   for (const [lx, lz, col, intensity, dist] of lightSpots) {
     const l = new THREE.PointLight(col, intensity, dist);
     l.position.set(FACILITY_OFFSET_X + lx, lz < -14 ? 4.8 : 3.7, FACILITY_OFFSET_Z + lz);
     group.add(l);
+    const tubeMat = new THREE.MeshBasicMaterial({ color: col });
     const tube = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.06, 0.24),
-      new THREE.MeshBasicMaterial({ color: col })
+      tubeMat
     );
     tube.position.set(FACILITY_OFFSET_X + lx, lz < -14 ? 5.1 : 3.92, FACILITY_OFFSET_Z + lz);
     group.add(tube);
+    facLights.push({ light: l, baseIntensity: intensity, baseColor: col, tubeMat });
   }
   for (const [sx, sz] of [[0, -10], [-22, -22], [22, -22], [16, -7]]) {
     const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.8), shaftMat);
@@ -253,7 +258,7 @@ export function buildFacility(scene, tex) {
     new THREE.PlaneGeometry(2.1, 1.4),
     new THREE.MeshBasicMaterial({ map: tacTex })
   );
-  tacScreen.position.set(FACILITY_OFFSET_X - 4.0, 1.72, FACILITY_OFFSET_Z - 1.6);
+  tacScreen.position.set(FACILITY_OFFSET_X - 4.0, 1.62, FACILITY_OFFSET_Z - 1.6);
   tacScreen.rotation.y = Math.PI / 6;
   group.add(tacScreen);
 
@@ -279,7 +284,8 @@ export function buildFacility(scene, tex) {
   addWallSign(-17.5, 2.9, -13.75, 0, 'WAREHOUSE A ↑', 'WEST WING', '#57b5c9');
   addWallSign(17.5, 2.9, -13.75, 0, 'WAREHOUSE B ↑', 'EAST WING', '#57b5c9');
   addWallSign(7.78, 2.7, -9.0, -Math.PI / 2, 'EAST WING LAB →', 'PROJECT MINOTAUR', '#e6a23c');
-  addWallSign(-4.0, 2.65, -1.6, Math.PI / 6, 'TACTICAL MAP [M]', 'COMMAND SQUAD', '#58b970');
+  const mapSign = addWallSign(-4.0, 2.95, -1.6, Math.PI / 6, 'TACTICAL MAP [M]', 'COMMAND SQUAD', '#58b970');
+  mapSign.scale.set(0.9, 0.68, 1);
 
   // --- ELECTRIC PERIMETER FENCE & CONTAINMENT VAN IN PARKING LOT ---
   for (const fx of [-22, -12, 12, 22]) {
@@ -290,7 +296,7 @@ export function buildFacility(scene, tex) {
       group.add(bulb);
     }
   }
-  const yardLight = new THREE.PointLight(0xffd28a, 2.2, 34);
+  const yardLight = new THREE.PointLight(0xffe0a8, 3.6, 48);
   yardLight.position.set(FACILITY_OFFSET_X, 5.0, FACILITY_OFFSET_Z + 18);
   group.add(yardLight);
 
@@ -360,12 +366,51 @@ export function buildFacility(scene, tex) {
     tacTex.needsUpdate = true;
   }
 
+  let flickerClock = 0;
+  function updateLighting(monsterActive, dt = 0.016) {
+    if (!monsterActive) {
+      facAmb.intensity = 1.35;
+      facHemi.intensity = 0.9;
+      yardLight.intensity = 3.6;
+      shaftMat.opacity = 0.16;
+      for (const fl of facLights) {
+        fl.light.intensity = fl.baseIntensity;
+        fl.light.color.setHex(fl.baseColor);
+        fl.tubeMat.color.setHex(fl.baseColor);
+      }
+      return;
+    }
+
+    flickerClock += dt;
+    facAmb.intensity = 0.12;
+    facHemi.intensity = 0.15;
+    yardLight.intensity = 0.95;
+    shaftMat.opacity = 0.06;
+
+    const blackoutPulse = Math.sin(flickerClock * 23) * Math.sin(flickerClock * 7.3);
+    const isRedSurge = Math.sin(flickerClock * 4.5) > 0.72;
+    for (let i = 0; i < facLights.length; i++) {
+      const fl = facLights[i];
+      const stutter = Math.sin(flickerClock * (17 + i * 5)) > 0.35 && blackoutPulse > -0.35;
+      if (stutter) {
+        fl.light.intensity = fl.baseIntensity * (isRedSurge ? 0.55 : 0.45);
+        const col = isRedSurge ? 0xff2c2c : fl.baseColor;
+        fl.light.color.setHex(col);
+        fl.tubeMat.color.setHex(col);
+      } else {
+        fl.light.intensity = 0.03;
+        fl.tubeMat.color.setHex(0x12181a);
+      }
+    }
+  }
+
   return {
     group,
     colliders,
     interactables,
     zones: FACILITY_ZONES,
     updateTacMap,
+    updateLighting,
     spawnPos: new THREE.Vector3(FACILITY_OFFSET_X, 1.65, FACILITY_OFFSET_Z + 1.2),
   };
 }

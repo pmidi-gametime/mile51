@@ -18,22 +18,8 @@ class SoundEngine {
   }
 
   startAmbience() {
-    const ctx = this.ensure();
-    if (!ctx || this.humNode) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 60;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 140;
-    gain.gain.value = 0.018;
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    this.humNode = osc;
-    this.humGain = gain;
+    // Buzzy 60Hz background drone disabled
+    this.ensure();
   }
 
   tone(freq, duration = 0.12, type = 'sine', vol = 0.12, delay = 0) {
