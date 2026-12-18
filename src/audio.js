@@ -276,7 +276,7 @@ class SoundEngine {
     this.tone(760, 0.1, 'sine', 0.08, 0.07);
   }
 
-  playVoice(category, chance = 1.0, vol = 0.85) {
+  playVoice(category, chance = 1.0, vol = 0.28) {
     if (chance < 1.0 && Math.random() >= chance) return false;
     const list = VOICE_CLIPS[category];
     if (!list || list.length === 0) return false;

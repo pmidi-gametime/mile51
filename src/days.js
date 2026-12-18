@@ -521,7 +521,7 @@ export class DayDirector {
                 cust.interactable.label = '[E] Bag Dead Customer -> Freezer/Dumpster';
               }
               this.spawnBloodAt(cust.mesh.position);
-              this.onSubtitle('Something drops from the ceiling vent! Shoot it TWICE with the Tranq Pistol [1]!');
+              this.onSubtitle('Something drops from the ceiling vent! Put it down with the Tranq Pistol [1]!');
               this.entities.spawnMutant({
                 variant: 'Standard',
                 entryType: 'vent',
@@ -534,7 +534,7 @@ export class DayDirector {
         });
       }, 3000);
     } else if (d === 4) {
-      this.onSubtitle('Clocked in. The Official is walking up to the front door...');
+      this.onSubtitle('Clocked in.');
       setTimeout(() => {
         if (gameState.day !== 4 || !gameState.clockedIn) return;
         this.entities.spawnCleaner(null, (cleaner) => {
@@ -627,12 +627,12 @@ export class DayDirector {
           <p>Stay sharp tonight—the store lights are already flickering...</p>`
         );
       } else {
-        this.onSubtitle('Clocked in. Lights are flickering already...');
+        this.onSubtitle('Clocked in.');
       }
     } else if (d === 11) {
-      this.onSubtitle('Clocked in. Restock Aisle 1—multiple breaches detected!');
+      this.onSubtitle('Clocked in. Restock Aisle 1.');
     } else if (d === 12) {
-      this.onSubtitle('Clocked in. Quiet shift tonight...');
+      this.onSubtitle('Clocked in.');
       this.pendingMonsterSpawns += 1;
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
@@ -672,7 +672,7 @@ export class DayDirector {
         });
       }, 6000);
     } else if (d === 13) {
-      this.onSubtitle('Clocked in. Check the ceiling vents [V] / [C] and watch the front door!');
+      this.onSubtitle('Clocked in. Keep your tools handy ([V] / [C]).');
       this.entities.spawnMutant({
         variant: 'VentLurker',
         entryType: 'direct',
@@ -684,7 +684,7 @@ export class DayDirector {
       setTimeout(() => {
         this.pendingMonsterSpawns = Math.max(0, this.pendingMonsterSpawns - 1);
         if (gameState.day !== 13 || !gameState.clockedIn) return;
-        this.entities.spawnMimicCustomer(() => this.onSubtitle('Customer waiting at Register... check their eyes!'));
+        this.entities.spawnMimicCustomer(() => this.onSubtitle('Customer waiting at the Register.'));
       }, 5000);
     } else if (d === 14) {
       this.onSubtitle('Clocked in for the overnight lockdown. Stay sharp.');
@@ -733,9 +733,9 @@ export class DayDirector {
     } else if (d === 16) {
       this.entities.spawnSquad(4, -140, 3.2);
       const wavePlan = [
-        { variant: 'Standard', zoneId: 'warehouse_a', label: 'WAVE 1/3: Anomaly detected in WAREHOUSE A! Check Tactical Map [M].' },
-        { variant: 'Standard', zoneId: 'containment', label: 'WAVE 2/3: New breach in CONTAINMENT WING! Dispatch Commandos [M].' },
-        { variant: 'Armored', zoneId: 'warehouse_b', label: 'WAVE 3/3: Armored Anomaly in WAREHOUSE B! Regroup and eliminate it.' },
+        { variant: 'Standard', zoneId: 'warehouse_a', label: 'MOTION SENSOR: Movement detected in WAREHOUSE A. Check Tactical Map [M].' },
+        { variant: 'Standard', zoneId: 'containment', label: 'MOTION SENSOR: Movement detected in CONTAINMENT WING.' },
+        { variant: 'Armored', zoneId: 'warehouse_b', label: 'MOTION SENSOR: Movement detected in WAREHOUSE B.' },
       ];
       let waveIdx = 0;
       const spawnWave = () => {
@@ -764,9 +764,9 @@ export class DayDirector {
     } else if (d === 17) {
       this.entities.spawnSquad(4, -140, 3.2);
       const wavePlan = [
-        { zoneId: 'parking', label: 'WAVE 1/3: Mimic spotted near PARKING LOT VAN! Use Heat Visor [V] & Map [M].' },
-        { zoneId: 'warehouse_a', label: 'WAVE 2/3: Second Mimic hiding in WAREHOUSE A!' },
-        { zoneId: 'east_lab', label: 'WAVE 3/3: Final Mimic inside EAST WING LAB!' },
+        { zoneId: 'parking', label: 'MOTION SENSOR: Signal near PARKING LOT. Use Heat Visor [V] & Map [M].' },
+        { zoneId: 'warehouse_a', label: 'MOTION SENSOR: Signal inside WAREHOUSE A.' },
+        { zoneId: 'east_lab', label: 'MOTION SENSOR: Signal inside EAST WING LAB.' },
       ];
       let waveIdx = 0;
       const spawnWave = () => {
@@ -783,9 +783,9 @@ export class DayDirector {
             waveIdx += 1;
             if (waveIdx >= wavePlan.length) {
               this.chores.completeChore('d17_mimics');
-              this.onSubtitle('Mimic Nest cleared! Clock out at the Command Terminal.');
+              this.onSubtitle('All Facility sectors cleared! Return to Command Terminal and clock out.');
             } else {
-              this.onSubtitle('Mimic eliminated. Tracking next thermal signature...');
+              this.onSubtitle('Target down. Scanning Facility sensors...');
               setTimeout(spawnWave, 4500);
             }
           },
@@ -796,7 +796,7 @@ export class DayDirector {
       spawnWave();
     } else if (d === 18) {
       this.entities.spawnSquad(4, -140, 3.2);
-      this.onSubtitle('A Boss Anomaly breached the PARKING LOT! Check Tactical Map [M] and coordinate Strike Squad!');
+      this.onSubtitle('PERIMETER ALERT: Breach in the PARKING LOT! Check Tactical Map [M].');
       this.entities.spawnMutant({
         variant: 'Boss',
         entryType: 'direct',
@@ -804,11 +804,11 @@ export class DayDirector {
         z: 22,
         onDowned: () => {
           this.chores.completeChore('d18_boss');
-          this.onSubtitle('Perimeter Boss down! Return to Command Terminal and clock out.');
+          this.onSubtitle('Perimeter clear. Return to Command Terminal and clock out.');
         },
       });
     } else if (d === 19) {
-      this.onSubtitle('Containment Cell breached! It\'s rasping human words: "...don\'t let them..."');
+      this.onSubtitle('ALERT: Containment Wing cell door open. Investigate West Wing.');
       this.entities.spawnMutant({
         variant: 'Boss',
         entryType: 'direct',
@@ -833,10 +833,10 @@ export class DayDirector {
       sound.playVoice('day21_officials', 1.0);
       this.entities.spawnSquad(4, -140, 3.2);
       const wavePlan = [
-        { variant: 'Standard', zoneId: 'parking', label: 'AMBUSH 1/4: Anomaly closing in from PARKING LOT!' },
-        { variant: 'Armored', zoneId: 'containment', label: 'AMBUSH 2/4: Armored breach in CONTAINMENT WING!' },
-        { variant: 'FireWeak', zoneId: 'warehouse_a', label: 'AMBUSH 3/4: Fire-Weak anomaly stalking WAREHOUSE A! Use Flamethrower!' },
-        { variant: 'Standard', zoneId: 'warehouse_b', label: 'AMBUSH 4/4: Final ambush in WAREHOUSE B!' },
+        { variant: 'Standard', zoneId: 'parking', label: 'ALERT: Movement in PARKING LOT!' },
+        { variant: 'Armored', zoneId: 'containment', label: 'ALERT: Movement in CONTAINMENT WING!' },
+        { variant: 'FireWeak', zoneId: 'warehouse_a', label: 'ALERT: Movement in WAREHOUSE A!' },
+        { variant: 'Standard', zoneId: 'warehouse_b', label: 'ALERT: Movement in WAREHOUSE B!' },
       ];
       let waveIdx = 0;
       const spawnWave = () => {
@@ -853,7 +853,7 @@ export class DayDirector {
             waveIdx += 1;
             if (waveIdx >= wavePlan.length) {
               this.chores.completeChore('d21_ambush');
-              this.onSubtitle('Barely survived the setup! Get back to the Command Terminal and clock out.');
+              this.onSubtitle('Facility clear. Return to Command Terminal to clock out.');
             } else {
               this.onSubtitle('Sector clear—another signal incoming on Tactical Map [M]!');
               setTimeout(spawnWave, 4000);
@@ -867,12 +867,12 @@ export class DayDirector {
       this.entities.spawnMutant({ variant: 'Armored', entryType: 'direct', x: 2.5, z: 16, onDowned: () => {} });
       this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'direct', x: -3.5, z: 22, onDowned: () => {} });
     } else if (d === 23) {
-      this.onSubtitle('HOLD OUT! Wave 1 breaching the store—use Cameras [C] & Heat Visor [V]!');
+      this.onSubtitle('Clocked in. Movement outside the store...');
       let kills = 0;
       const onKill = () => {
         kills += 1;
         if (kills === 2) {
-          this.onSubtitle('WAVE 2 INCOMING!');
+          this.onSubtitle('More movement outside!');
           this.entities.spawnMutant({ variant: 'FireWeak', entryType: 'back_door', onDowned: onKill });
           this.entities.spawnMutant({ variant: 'VentLurker', entryType: 'direct', x: 1.0, z: 0.0, onDowned: onKill });
         } else if (kills >= 4) {
@@ -1114,7 +1114,7 @@ export class DayDirector {
 
     if (gameState.day === 10 && !this.flags.has('d10_ambush')) {
       this.flags.add('d10_ambush');
-      this.onSubtitle('Power restored! Wait—the Black Silhouette is charging straight at you! SPRINT BACK INSIDE!');
+      this.onSubtitle('Power restored! Head back to the store—something is out here!');
       sound.monsterArrival();
       this.entities.spawnSilhouette('charge', 2.5, 34);
     } else {
@@ -1127,7 +1127,7 @@ export class DayDirector {
     this.flags.add('d9_delivered');
     sound.pickup();
     this.chores.completeChore('warehouse_delivery');
-    this.onSubtitle('Delivery dropped! Something is coming out of the warehouse—GET BACK TO THE CIVIC AND DRIVE SOUTH!');
+    this.onSubtitle('Delivery dropped. Get back to the car!');
     const m = this.entities.spawnMutant({
       variant: 'Armored',
       entryType: 'aisle_corner',

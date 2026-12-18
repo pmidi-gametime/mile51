@@ -1282,13 +1282,12 @@ export class EntityManager {
             targetMutant.hitFlashTimer = 0.14;
             if (targetMutant.isFireWeak || targetMutant.isBoss) {
               targetMutant.state = 'staggered';
-              targetMutant.staggerTimer = 0.55;
+              targetMutant.staggerTimer = 0.45;
             } else if (targetMutant.isArmored || targetMutant.isMimic) {
-              targetMutant.shotgunHits += 0.55;
-              if (targetMutant.shotgunHits >= 4) this.downMutant(targetMutant, false);
+              // Armed customers can wound/distract monsters, but can never kill them
+              targetMutant.shotgunHits = Math.min(3.2, targetMutant.shotgunHits + 0.35);
             } else {
-              targetMutant.tranqHits += 0.8;
-              if (targetMutant.tranqHits >= 4) this.downMutant(targetMutant, false);
+              targetMutant.tranqHits = Math.min(3.2, targetMutant.tranqHits + 0.45);
             }
           }
         } else if (e.state === 'panicking') {
@@ -1588,18 +1587,33 @@ export class EntityManager {
           e.animTime = (e.animTime || 0) + dt;
           e.aiTimer -= dt;
 
-          // Pick target (player, living customer inside store, or living commando in facility)
-          const livingCust = this.entities.find(
+          // Pick target (always lock onto a fighting customer until killed, then player/other)
+          const fightingCust = this.entities.find(
+            (c) => c.kind === 'customer' && c.alive && c.state === 'fighting' && c.mesh.position.z < 7.5
+          );
+          const livingCust = fightingCust || this.entities.find(
             (c) => c.kind === 'customer' && c.alive && c.state !== 'downed' && c.state !== 'bagged' && c.state !== 'gone' && c.mesh.position.z < 7.0
           );
           const livingTrooper = (playerPos.x < -60)
             ? this.entities.find((t) => t.kind === 'trooper' && t.state !== 'dead' && t.mesh.position.distanceTo(e.mesh.position) < 16)
             : null;
-          if (e.targetType === 'customer' && !livingCust) {
-            e.targetType = 'player';
-          }
-          if (e.targetType === 'trooper' && !livingTrooper) {
-            e.targetType = 'player';
+          if (fightingCust) {
+            e.targetType = 'customer';
+            if (e.aiPhase === 'vanished') {
+              e.mesh.visible = true;
+              e.aiPhase = 'burst';
+              e.aiTimer = 0.45;
+            } else if (e.aiPhase === 'hide' || e.aiPhase === 'retreat') {
+              e.aiPhase = 'stutter_charge';
+              e.aiTimer = 0.45;
+            }
+          } else {
+            if (e.targetType === 'customer' && !livingCust) {
+              e.targetType = 'player';
+            }
+            if (e.targetType === 'trooper' && !livingTrooper) {
+              e.targetType = 'player';
+            }
           }
 
           const targetObj = (e.targetType === 'customer' && livingCust) ? livingCust : null;
