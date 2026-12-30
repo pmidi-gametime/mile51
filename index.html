@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    if (window.top === window.self && location.hostname.endsWith('.onrender.com')) {
+      location.replace('https://arcadegrenade.com/mile51/');
+    }
+  </script>
   <title>MILE 51 — Midnight / Mile Marker</title>
   <link rel="stylesheet" href="styles.css?v=7" />
   <script type="importmap">
